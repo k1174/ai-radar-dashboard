@@ -39,7 +39,7 @@ function renderToday() {
       '<button type="button" class="link-btn pressable" id="today-see-all">Browse all</button>' +
     '</div>' +
     '<div class="feed-list">' +
-      worthItems.map(it => renderCleanRow(it, { cls: 'today-open', saveCls: 'today-save' })).join('') +
+      worthItems.map(it => renderCleanRow(it, { cls: 'today-open', saveCls: 'today-save', hideSave: true })).join('') +
     '</div>' +
   '</section>';
 
@@ -68,7 +68,7 @@ function renderToday() {
         flatHighlights.map(it => {
           const matched = it.matched_id ? getUnifiedById(it.matched_id) : null;
           if (matched) {
-            return renderCleanRow(matched, { cls: 'today-open', saveCls: 'today-save' });
+            return renderCleanRow(matched, { cls: 'today-open', saveCls: 'today-save', hideSave: true });
           }
           return '<a href="' + esc(safeUrl(it.url)) + '" target="_blank" rel="noopener noreferrer" class="feed-row pressable" style="text-decoration:none;color:inherit;">' +
             '<div class="feed-row-main">' +

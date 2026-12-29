@@ -318,21 +318,23 @@ function renderCleanRow(item, opts) {
 
   let statMain = '';
   let statSub = '';
-  let statCls = '';
+  let statMainCls = '';
+  let statSubCls = '';
   if (item.riskLevel === 'alert') {
     statMain = 'Alert';
     statSub = 'Review';
-    statCls = 'stat-risk';
+    statMainCls = 'stat-risk';
   } else if (item.kind === 'radar') {
     statMain = item.badge || 'Watch';
     statSub = item.date ? formatShortDate(item.date) : '';
-    statCls = item.badge === 'Adopt' ? 'stat-ok' : (item.badge === 'Trial' ? 'stat-accent' : '');
+    statMainCls = item.badge === 'Adopt' ? 'stat-ok' : (item.badge === 'Trial' ? 'stat-accent' : '');
   } else if (item.metric && item.metric !== 'Release') {
     statMain = item.metric.replace(/\s+(stars|downloads|dl|pulls|installs|pts)$/i, function (_m, u) {
       return u.toLowerCase() === 'upvotes' ? ' ↑' : '';
     });
     statSub = item.velocityPerDay >= 20 ? formatCompactVel(item.velocityPerDay) : (item.riskLevel === 'sandbox' ? 'Sandboxed' : (item.date ? formatShortDate(item.date) : ''));
-    statCls = item.velocityPerDay >= 100 || item.riskLevel === 'sandbox' ? 'stat-ok' : '';
+    // Match approved plan: top metric stays bold dark ink, velocity/sandbox highlight is green below it
+    statSubCls = item.velocityPerDay >= 20 || item.riskLevel === 'sandbox' ? 'stat-ok' : '';
   } else {
     statMain = 'Release';
     statSub = item.date ? formatShortDate(item.date) : '';
@@ -341,19 +343,22 @@ function renderCleanRow(item, opts) {
   const cls = (opts && opts.cls) || 'row-open';
   const saveCls = (opts && opts.saveCls) || 'row-save';
   const shortT = item.shortTitle || item.title;
+  const showOwner = item.owner && item.owner.toLowerCase() !== shortT.toLowerCase();
+  const pillLabel = tk === 'Skills' ? 'Skill' : tk;
 
-  // Avoid repeating "Skills" in source line when pill already says Skills
+  // Avoid repeating category in source line when pill already says it
   const srcText = String(item.source || item.platform || '');
   const showSrc = srcText && (hidePill ? true : srcText.toLowerCase() !== tk.toLowerCase());
   const cleanSrc = showSrc ? srcText.replace(/^Rising\s+Skills$/i, 'GitHub').replace(/^Rising\s+MCP$/i, 'GitHub') : '';
+  const showSave = !(opts && opts.hideSave);
 
   return '<article class="feed-row pressable ' + cls + '" data-id="' + esc(item.id) + '">' +
     '<span class="row-avatar ' + km.tone + '" aria-hidden="true">' + icon(km.ico) + '</span>' +
     '<div class="feed-row-main">' +
       '<div class="feed-row-head">' +
         '<h3 class="feed-row-title"><button type="button" class="feed-row-title-btn ' + cls + '" data-id="' + esc(item.id) + '">' + esc(shortT) + '</button></h3>' +
-        (item.owner ? '<span class="row-owner">' + esc(item.owner) + '</span>' : '') +
-        (!hidePill ? '<span class="kind-pill ' + km.tone + '">' + esc(tk) + '</span>' : '') +
+        (showOwner ? '<span class="row-owner">' + esc(item.owner) + '</span>' : '') +
+        (!hidePill ? '<span class="kind-pill ' + km.tone + '">' + esc(pillLabel) + '</span>' : '') +
       '</div>' +
       (item.desc ? '<p class="feed-row-desc">' + esc(item.desc) + '</p>' : '') +
       '<div class="feed-row-meta">' +
@@ -363,12 +368,12 @@ function renderCleanRow(item, opts) {
     '</div>' +
     '<div class="feed-row-right">' +
       '<div class="row-stat tabular">' +
-        '<div class="row-stat-main ' + statCls + '">' + esc(statMain) + '</div>' +
-        (statSub ? '<div class="row-stat-sub">' + esc(statSub) + '</div>' : '') +
+        '<div class="row-stat-main ' + statMainCls + '">' + esc(statMain) + '</div>' +
+        (statSub ? '<div class="row-stat-sub ' + statSubCls + '">' + esc(statSub) + '</div>' : '') +
       '</div>' +
-      '<button type="button" class="btn-icon-quiet feed-row-save pressable ' + saveCls + (saved ? ' saved' : '') + '" data-id="' + esc(item.id) + '" aria-label="' + (saved ? 'Remove bookmark for ' : 'Save ') + esc(item.title) + '" title="' + (saved ? 'Saved' : 'Save') + '">' +
-        icon(saved ? 'bookmarkFill' : 'bookmark') +
-      '</button>' +
+      (showSave
+        ? '<button type="button" class="btn-icon-quiet feed-row-save pressable ' + saveCls + (saved ? ' saved' : '') + '" data-id="' + esc(item.id) + '" aria-label="' + (saved ? 'Remove bookmark for ' : 'Save ') + esc(item.title) + '" title="' + (saved ? 'Saved' : 'Save') + '">' + icon(saved ? 'bookmarkFill' : 'bookmark') + '</button>'
+        : '') +
     '</div>' +
   '</article>';
 }
