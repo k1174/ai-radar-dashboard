@@ -495,6 +495,57 @@ class AuditAgentsTests(unittest.TestCase):
         ])
         self.assertEqual([x["id"] for x in collapsed], ["b", "d"])
 
+    def test_skills_sh_and_mcp_registry_parsers_and_snapshot_errors(self) -> None:
+        import json as _json  # noqa: E402
+        import render_dashboard as rd  # noqa: E402
+
+        sk_out = fr.parse_skills_sh_search(
+            {
+                "skills": [
+                    {"id": "org/repo/low", "source": "org/repo", "installs": 100},
+                    {"id": "org/repo/high", "source": "org/repo", "installs": 50000},
+                    {"id": "other/sk/a", "source": "other/sk", "installs": 2500},
+                ]
+            },
+            limit=5,
+        )
+        self.assertEqual(len(sk_out), 2)
+        self.assertEqual(sk_out[0]["title"], "org/repo/high (50,000 installs)")
+        self.assertEqual(sk_out[0]["source_id"], "dynamic-skillssh")
+        self.assertEqual(rd._map_snapshot_item(sk_out[0], "2026-12-29")[:2], ("Skill Registries", "skills.sh"))
+
+        reg_out = fr.parse_official_mcp_registry(
+            {
+                "servers": [
+                    {"server": {"name": "io.example/srv", "version": "1.2.0", "description": "Example MCP", "repository": {"url": "https://github.com/example/srv"}}},
+                    {"server": {"name": "io.example/srv", "version": "1.1.0", "description": "Dup"}},
+                    {"server": {"name": "io.other/tool", "version": "0.4.0", "description": "Second"}},
+                ]
+            },
+            limit=5,
+        )
+        self.assertEqual(len(reg_out), 2)
+        self.assertEqual(reg_out[0]["title"], "io.example/srv v1.2.0")
+        self.assertEqual(reg_out[0]["url"], "https://github.com/example/srv")
+        self.assertEqual(rd._map_snapshot_item(reg_out[0], "2026-12-29")[:2], ("MCP & Containers", "MCP Registry"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sp = fr.save_snapshot(
+                {
+                    "checked_at": "2026-12-29T12:00:00Z",
+                    "profile": "core+discover",
+                    "total_sources": 1,
+                    "new_count": 0,
+                    "error_count": 1,
+                    "errors": [{"source_id": "discover:rising_skills", "error": "HTTP 403"}],
+                    "new_items": [],
+                },
+                snapshots_dir=Path(tmp),
+            )
+            saved = _json.loads(sp.read_text(encoding="utf-8"))
+            self.assertEqual(len(saved["errors"]), 1)
+            self.assertEqual(saved["errors"][0]["error"], "HTTP 403")
+
 
 if __name__ == "__main__":
     unittest.main()

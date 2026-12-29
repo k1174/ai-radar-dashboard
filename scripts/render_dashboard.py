@@ -482,7 +482,11 @@ def _map_snapshot_item(item: Dict[str, Any], snap_date: str) -> Tuple[str, str, 
     cat = (item.get("category") or "").lower()
     hay = f"{item.get('title', '')} {item.get('summary', '')}".lower()
 
-    if src_id == "dynamic-clawhub" or cat == "clawhub_skills":
+    if src_id == "dynamic-skillssh" or cat == "skills_sh":
+        platform, channel, flags = "Skill Registries", "skills.sh", ["Verify SKILL.md", "Live Feed"]
+    elif src_id == "dynamic-mcp-registry" or cat == "mcp_registry":
+        platform, channel, flags = "MCP & Containers", "MCP Registry", ["Live Feed"]
+    elif src_id == "dynamic-clawhub" or cat == "clawhub_skills":
         platform, channel, flags = "Skill Registries", "ClawHub", ["Verify SKILL.md", "Live Feed"]
     elif src_id == "dynamic-docker-mcp" or cat == "docker_mcp":
         platform, channel, flags = "MCP & Containers", "Docker Hub MCP", ["Cosign Sandbox", "Live Feed"]

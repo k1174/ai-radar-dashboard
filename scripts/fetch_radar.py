@@ -818,15 +818,110 @@ def parse_github_code_search(payload: Dict[str, Any]) -> List[Dict[str, str]]:
     return out
 
 
+def parse_skills_sh_search(payload: Dict[str, Any], limit: int = 8) -> List[Dict[str, str]]:
+    """Parse skills.sh /api/search JSON into normalized discovery items (deduped by repo)."""
+    out: List[Dict[str, str]] = []
+    seen_sources: Set[str] = set()
+    rows = sorted(
+        payload.get("skills") or [],
+        key=lambda s: int(s.get("installs") or 0),
+        reverse=True,
+    )
+    for sk in rows:
+        sid = str(sk.get("id") or "").strip()
+        repo = str(sk.get("source") or "").strip()
+        if not sid or not repo:
+            continue
+        rkey = repo.lower()
+        if rkey in seen_sources:
+            continue
+        seen_sources.add(rkey)
+        installs = int(sk.get("installs") or 0)
+        out.append(
+            {
+                "source_id": "dynamic-skillssh",
+                "source_name": "skills.sh Registry",
+                "profile": "discover",
+                "category": "skills_sh",
+                "focus": "Top-installed SKILL.md packages from skills.sh public search API",
+                "item_id": f"skillssh::{rkey}",
+                "title": f"{sid} ({installs:,} installs)",
+                "url": f"https://skills.sh/{sid}",
+                "published": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "summary": f"Agent skill from {repo} ranked by installs on skills.sh.",
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
+def parse_official_mcp_registry(payload: Dict[str, Any], limit: int = 10) -> List[Dict[str, str]]:
+    """Parse Official MCP Registry /v0/servers JSON, deduped by server name."""
+    out: List[Dict[str, str]] = []
+    seen_names: Set[str] = set()
+    for entry in payload.get("servers") or []:
+        srv = entry.get("server") if isinstance(entry.get("server"), dict) else entry
+        if not isinstance(srv, dict):
+            continue
+        name = str(srv.get("name") or "").strip()
+        if not name or name.lower() in seen_names:
+            continue
+        seen_names.add(name.lower())
+        ver = str(srv.get("version") or "").strip()
+        desc = clean_html(str(srv.get("description") or ""), limit=MAX_SUMMARY_CHARS)
+        repo_url = ""
+        repo_obj = srv.get("repository")
+        if isinstance(repo_obj, dict):
+            repo_url = str(repo_obj.get("url") or "").strip()
+        url = repo_url or f"https://registry.modelcontextprotocol.io/v0/servers?search={urllib.parse.quote(name)}"
+        out.append(
+            {
+                "source_id": "dynamic-mcp-registry",
+                "source_name": "Official MCP Registry",
+                "profile": "discover",
+                "category": "mcp_registry",
+                "focus": "Canonical Official MCP Registry listings (deduped by server name)",
+                "item_id": f"mcpreg::{name.lower()}",
+                "title": f"{name}" + (f" v{ver}" if ver else ""),
+                "url": url,
+                "published": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "summary": desc or f"Registered MCP server {name}.",
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _fetch_github_json(url: str, headers: Dict[str, str], timeout: int = 14) -> Dict[str, Any]:
+    """Fetch GitHub Search JSON with Retry-After / secondary-rate-limit backoff."""
+    for attempt in range(2):
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=SSL_CONTEXT) as resp:
+                raw = resp.read()
+            return json.loads(raw.decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            if attempt == 0 and exc.code in (403, 429, 503):
+                retry_hdr = exc.headers.get("Retry-After") if exc.headers else None
+                wait_s = min(8.0, float(retry_hdr)) if (retry_hdr and retry_hdr.isdigit()) else 4.0
+                time.sleep(wait_s)
+                continue
+            raise
+    raise RuntimeError(f"Exhausted GitHub retries for {url}")
+
+
 def discover_rising_ecosystems(
-    days: int = 60,
+    days: int = 180,
     min_hn_points: int = 50,
-    limit_per_query: int = 6,
+    limit_per_query: int = 15,
 ) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
-    """Dynamically discover rising/breakout repos, npm MCPs, and HN stories with zero hardcoded orgs."""
+    """Dynamically discover rising/breakout repos, skills.sh, ClawHub, MCP Registry, npm, and HN (zero hardcoded orgs)."""
     now_dt = datetime.now(timezone.utc)
     since_dt = now_dt - timedelta(days=days)
     since_date = since_dt.strftime("%Y-%m-%d")
+    mcp_90d = (now_dt - timedelta(days=min(90, days))).strftime("%Y-%m-%d")
     breakout_date = (now_dt - timedelta(days=min(14, days))).strftime("%Y-%m-%d")
     pushed_7d = (now_dt - timedelta(days=7)).strftime("%Y-%m-%d")
     since_epoch = int(since_dt.timestamp())
@@ -841,25 +936,25 @@ def discover_rising_ecosystems(
         gh_headers["Authorization"] = f"Bearer {gh_token}"
 
     gh_queries = [
+        ("rising_skills", "topic:agent-skill", False),
+        ("rising_skills", "topic:agent-skills", False),
+        ("rising_skills", '"agent skill" in:description stars:>1000', False),
         ("rising_skills", f"skills created:>{since_date} in:name,description", False),
-        ("rising_skills", "agent_skills in:name", False),
-        ("rising_skills", f"topic:agent-skills pushed:>{breakout_date}", False),
-        ("rising_mcp", f"mcp-server created:>{since_date} in:name,description,topics", False),
-        ("rising_mcp", f"topic:mcp-server pushed:>{breakout_date}", False),
-        ("breakout_14d", f"mcp created:>{breakout_date}", False),
+        ("rising_skills", f'"SKILL.md" created:>{since_date} stars:>500', False),
+        ("rising_mcp", "topic:mcp-server", False),
+        ("rising_mcp", f"topic:mcp created:>{mcp_90d}", False),
         ("breakout_14d", f"created:>{breakout_date} stars:>150", True),
         ("breakout_14d", f"pushed:>{pushed_7d} stars:>500", True),
     ]
-    for category, query, filter_ai in gh_queries:
+    for q_idx, (category, query, filter_ai) in enumerate(gh_queries):
+        if q_idx > 0:
+            time.sleep(1.5)
         url = (
             f"https://api.github.com/search/repositories?q={urllib.parse.quote(query)}"
             f"&sort=stars&order=desc&per_page={limit_per_query}"
         )
         try:
-            req = urllib.request.Request(url, headers=gh_headers)
-            with urllib.request.urlopen(req, timeout=12, context=SSL_CONTEXT) as resp:
-                raw = resp.read()
-            payload = json.loads(raw.decode("utf-8", errors="replace"))
+            payload = _fetch_github_json(url, gh_headers)
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError, OSError) as exc:
             errors.append({"source_id": f"discover:{category}", "url": url, "error": str(exc)})
             continue
@@ -1025,8 +1120,10 @@ def discover_rising_ecosystems(
 
     # Multi-platform A-Z JSON & Atom pulls in parallel
     extra_feeds = [
-        ("clawhub", "https://clawhub.ai/api/v1/skills?limit=8&sort=downloads",
-         lambda raw: parse_clawhub_top(json.loads(raw.decode("utf-8", errors="replace")), limit=limit_per_query)),
+        ("clawhub", "https://clawhub.ai/api/v1/skills?limit=20&sort=downloads",
+         lambda raw: parse_clawhub_top(json.loads(raw.decode("utf-8", errors="replace")), limit=20)),
+        ("mcp_registry", "https://registry.modelcontextprotocol.io/v0/servers?limit=40",
+         lambda raw: parse_official_mcp_registry(json.loads(raw.decode("utf-8", errors="replace")), limit=10)),
         ("docker_mcp", "https://hub.docker.com/v2/repositories/mcp/?page_size=12&ordering=pull_count",
          lambda raw: parse_docker_mcp_top(json.loads(raw.decode("utf-8", errors="replace")), limit=limit_per_query)),
         ("hf_spaces", "https://huggingface.co/api/spaces?search=mcp&sort=likes&direction=-1&limit=8",
@@ -1049,6 +1146,16 @@ def discover_rising_ecosystems(
              "focus": "Top indie & productized AI/UI launches",
          })[:limit_per_query]),
     ]
+    for sk_q in ("agent", "frontend", "security", "research", "diagram", "browser"):
+        sk_url = f"https://skills.sh/api/search?q={urllib.parse.quote(sk_q)}&limit=10"
+        extra_feeds.append(
+            (
+                f"skillssh:{sk_q}",
+                sk_url,
+                lambda raw: parse_skills_sh_search(json.loads(raw.decode("utf-8", errors="replace")), limit=6),
+            )
+        )
+
     with ThreadPoolExecutor(max_workers=6) as ex:
         fut_map = {ex.submit(fetch_url, url): (key, url, parser_fn) for key, url, parser_fn in extra_feeds}
         for fut in as_completed(fut_map):
@@ -1078,6 +1185,7 @@ def save_snapshot(report: Dict[str, Any], snapshots_dir: Path = DEFAULT_SNAPSHOT
         "total_sources": report["total_sources"],
         "new_count": report["new_count"],
         "error_count": report["error_count"],
+        "errors": (report.get("errors") or [])[:30],
         "items": report["new_items"],
     }
     save_json(snap_path, payload)
@@ -1108,7 +1216,7 @@ def main() -> int:
         action="store_true",
         help="Also run org-agnostic GitHub rising-repo and HN signal discovery (zero hardcoded orgs)",
     )
-    parser.add_argument("--discover-days", type=int, default=60, help="Lookback window for --discover-new")
+    parser.add_argument("--discover-days", type=int, default=180, help="Lookback window for --discover-new")
     parser.add_argument(
         "--snapshot",
         action="store_true",
