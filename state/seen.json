@@ -1,5 +1,5 @@
 {
-  "last_checked_utc": "2026-12-29T08:19:17.511821+00:00",
+  "last_checked_utc": "2026-12-29T10:57:32.587718+00:00",
   "sources": {
     "claude-code-releases": [
       "tag:github.com,2008:Repository/937253475/v2.1.358",
@@ -124,6 +124,10 @@
       "tag:github.com,2008:Repository/890668799/v2.0.0"
     ],
     "mcp-registry-releases": [
+      "tag:github.com,2008:Repository/927890076/v1.8.52",
+      "tag:github.com,2008:Repository/927890076/v1.8.51",
+      "tag:github.com,2008:Repository/927890076/v1.8.50",
+      "tag:github.com,2008:Repository/927890076/v1.8.49",
       "tag:github.com,2008:Repository/927890076/v1.8.48",
       "tag:github.com,2008:Repository/927890076/v1.8.47",
       "tag:github.com,2008:Repository/927890076/v1.8.46",
@@ -148,6 +152,8 @@
       "tag:github.com,2008:Repository/927890076/v1.8.27"
     ],
     "context7-releases": [
+      "tag:github.com,2008:Repository/955620917/@upstash/context7-mcp@4.9.21",
+      "tag:github.com,2008:Repository/955620917/mcpb-v4.9.21",
       "tag:github.com,2008:Repository/955620917/@upstash/context7-mcp@4.9.20",
       "tag:github.com,2008:Repository/955620917/mcpb-v4.9.20",
       "tag:github.com,2008:Repository/955620917/ctx7@0.13.9",
@@ -512,6 +518,9 @@
       "tag:github.com,2008:Repository/1054793726/chrome-devtools-mcp-v1.9.0"
     ],
     "arxiv-agent-harnesses": [
+      "http://arxiv.org/abs/2612.45392v1",
+      "http://arxiv.org/abs/2612.45348v1",
+      "http://arxiv.org/abs/2612.45300v1",
       "http://arxiv.org/abs/2612.45040v1",
       "http://arxiv.org/abs/2612.44984v1",
       "http://arxiv.org/abs/2612.44951v1",
@@ -520,6 +529,10 @@
       "http://arxiv.org/abs/2612.44844v1"
     ],
     "hf-daily-papers": [
+      "hfpaper::2612.44391",
+      "hfpaper::2612.42483",
+      "hfpaper::2612.35525",
+      "hfpaper::2612.41229",
       "hfpaper::2612.41291",
       "hfpaper::2612.41450",
       "hfpaper::2612.41456",
@@ -715,6 +728,24 @@
       "https://simonwillison.net/2026/Dec/18/llm-openai-via-codex/"
     ],
     "dynamic-github": [
+      "gh::morluto/rea",
+      "gh::anthropics/skills",
+      "gh::garrytan/gstack",
+      "gh::leonxlnx/taste-skill",
+      "gh::pbakaus/impeccable",
+      "gh::n8n-io/n8n",
+      "gh::d4vinci/scrapling",
+      "gh::google-gemini/gemini-cli",
+      "gh::koala73/worldmonitor",
+      "gh::mvanhorn/last30days-skill",
+      "gh::ruvnet/ruflo",
+      "gh::the-shop/mitnc",
+      "gh::yetone/alma",
+      "gh::anomalyco/bloodshot",
+      "gh::codecrafters-io/build-your-own-x",
+      "gh::freecodecamp/freecodecamp",
+      "gh::ebookfoundation/free-programming-books",
+      "gh::openclaw/openclaw",
       "gh::janestreet/agent_skills",
       "gh::deadinternetstudios/100x-engineer-skill",
       "gh::mromidev/claude-animated-shorts",
@@ -739,6 +770,7 @@
       "gh::starixs/stardive"
     ],
     "dynamic-npm": [
+      "npm::@hubspot/mcp-server",
       "npm::mcp-server",
       "npm::@notionhq/notion-mcp-server",
       "npm::@processon/mcp-server-processon-node",
@@ -809,6 +841,11 @@
       "devto::5359504"
     ],
     "dynamic-producthunt": [
+      "tag:www.producthunt.com,2005:Post/1356710",
+      "tag:www.producthunt.com,2005:Post/1388722",
+      "tag:www.producthunt.com,2005:Post/1382693",
+      "tag:www.producthunt.com,2005:Post/1385550",
+      "tag:www.producthunt.com,2005:Post/1387407",
       "tag:www.producthunt.com,2005:Post/1384725",
       "tag:www.producthunt.com,2005:Post/1376626",
       "tag:www.producthunt.com,2005:Post/1384564",
