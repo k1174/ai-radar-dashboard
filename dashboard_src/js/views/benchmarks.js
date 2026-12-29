@@ -24,6 +24,16 @@ function renderBenchmarks() {
     return (va - vb) * dir;
   });
 
+  const topScore = rawItems.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+  const withCost = rawItems.filter(i => Number(i.costK) > 0);
+  const bestValue = withCost.slice().sort((a, b) => ((b.score || 0) / b.costK) - ((a.score || 0) / a.costK))[0];
+  const lowestCost = withCost.slice().sort((a, b) => Number(a.costK) - Number(b.costK))[0];
+
+  if (!rawItems.some(i => i.model === APP_STATE.bench.selectedModel)) {
+    APP_STATE.bench.selectedModel = topScore ? topScore.model : '';
+  }
+  const selModel = APP_STATE.bench.selectedModel;
+
   let html = '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
     '<div class="segmented" role="group" aria-label="Benchmark suite switcher">' +
       keys.map(k => '<button type="button" class="seg-btn pressable b-suite' + (k === suiteKey ? ' active' : '') + '" data-suite="' + esc(k) + '">' + esc(BENCH_SUITES[k].label || k) + '</button>').join('') +
@@ -34,17 +44,24 @@ function renderBenchmarks() {
     '</div>' : '') +
   '</div>';
 
+  // 3-stat Decision Takeaway Strip
+  html += '<div class="bench-takeaways">' +
+    (topScore ? '<div class="card takeaway-card"><div class="kv-lbl">Top Score</div><div class="takeaway-val">' + esc(String(topScore.model).split(' (')[0]) + '</div><div class="takeaway-sub tabular">' + esc(topScore.score + (suite.unit || '')) + '</div></div>' : '') +
+    (hasCost && bestValue ? '<div class="card takeaway-card"><div class="kv-lbl">Best Value</div><div class="takeaway-val stat-ok">' + esc(String(bestValue.model).split(' (')[0]) + '</div><div class="takeaway-sub tabular">' + ((bestValue.score || 0) / bestValue.costK).toFixed(1) + ' pts/$1k</div></div>' : '') +
+    (hasCost && lowestCost ? '<div class="card takeaway-card"><div class="kv-lbl">Lowest Cost</div><div class="takeaway-val">' + esc(String(lowestCost.model).split(' (')[0]) + '</div><div class="takeaway-sub tabular">$' + Number(lowestCost.costK).toFixed(1) + 'k · ' + esc(lowestCost.score + (suite.unit || '')) + '</div></div>' : '') +
+  '</div>';
+
   html += '<div class="bench-grid">';
 
   // Left: SVG chart
   html += '<div class="card panel-pad"><div class="panel-head"><div>' +
     '<h2 class="panel-title">' + esc(suite.title || suite.label) + '</h2>' +
-    '<div class="muted-text text-xs">' + esc(suite.subtitle || '') + '</div>' +
-  '</div></div><div class="bench-svg-host">' + buildBenchSvg(rawItems, suite) + '</div></div>';
+    '<div class="muted-text text-xs">' + esc(suite.subtitle || '') + ' · Click any dot or row to sync</div>' +
+  '</div></div><div class="bench-svg-host">' + buildBenchSvg(rawItems, suite, selModel) + '</div></div>';
 
   // Right: Sortable comparison table
   html += '<div class="card panel-pad"><div class="panel-head"><h2 class="panel-title">Leaderboard (' + sorted.length + ')</h2>' +
-    '<span class="muted-text text-xs">Click column header to sort</span></div>' +
+    '<span class="muted-text text-xs">Click header to sort</span></div>' +
     '<div class="table-wrap"><table class="data-table"><thead><tr>' +
       '<th class="sortable b-sort" data-sk="model">Model</th>' +
       '<th class="sortable b-sort" data-sk="harness">Harness</th>' +
@@ -53,7 +70,8 @@ function renderBenchmarks() {
     '</tr></thead><tbody>' +
     sorted.map(it => {
       const valRatio = hasCost && it.costK > 0 ? (it.score / it.costK).toFixed(1) : '—';
-      return '<tr>' +
+      const isAct = it.model === selModel;
+      return '<tr class="b-row' + (isAct ? ' bench-row-active' : '') + '" data-model="' + esc(it.model) + '" style="cursor:pointer;">' +
         '<td><strong>' + esc(it.model) + '</strong>' + (it.date ? '<div class="muted-text text-xs">' + esc(formatShortDate(it.date)) + '</div>' : '') + '</td>' +
         '<td class="muted-text">' + esc(it.harness || '—') + '</td>' +
         '<td class="tabular"><strong>' + esc(it.score + (suite.unit || '')) + '</strong>' + (it.err ? '<div class="muted-text text-xs">+/-' + esc(it.err) + '</div>' : '') + '</td>' +
@@ -67,6 +85,10 @@ function renderBenchmarks() {
 
   root.querySelectorAll('.b-suite').forEach(b => b.addEventListener('click', () => { APP_STATE.bench.suite = b.dataset.suite; renderBenchmarks(); }));
   root.querySelectorAll('.b-mode').forEach(b => b.addEventListener('click', () => { APP_STATE.bench.mode = b.dataset.mode; renderBenchmarks(); }));
+  root.querySelectorAll('.b-row, .b-dot').forEach(el => el.addEventListener('click', () => {
+    APP_STATE.bench.selectedModel = el.dataset.model || '';
+    renderBenchmarks();
+  }));
   root.querySelectorAll('.b-sort').forEach(th => th.addEventListener('click', () => {
     const sk = th.dataset.sk;
     if (APP_STATE.bench.sortKey === sk) {
@@ -79,7 +101,7 @@ function renderBenchmarks() {
   }));
 }
 
-function buildBenchSvg(items, suite) {
+function buildBenchSvg(items, suite, selModel) {
   if (!items.length) return '';
   const w = 540;
   const h = 320;
@@ -98,9 +120,11 @@ function buildBenchSvg(items, suite) {
     items.slice().sort((a, b) => b.score - a.score).forEach((it, idx) => {
       const y = padT + idx * rowH;
       const bw = Math.max(6, ((it.score - minS) / Math.max(1, maxS - minS)) * (w - 220));
-      svg += '<text x="10" y="' + (y + 16) + '" fill="var(--fg)" font-size="12" font-weight="500">' + esc(String(it.model).slice(0, 22)) + '</text>' +
-        '<rect x="165" y="' + (y + 5) + '" width="' + bw.toFixed(1) + '" height="14" rx="4" fill="var(--accent)"/>' +
-        '<text x="' + (171 + bw).toFixed(1) + '" y="' + (y + 16) + '" fill="var(--muted)" font-size="12">' + esc(it.score + unit) + '</text>';
+      const isSel = it.model === selModel;
+      svg += '<g class="b-dot" data-model="' + esc(it.model) + '" style="cursor:pointer;">' +
+        '<text x="10" y="' + (y + 16) + '" fill="var(--fg)" font-size="12" font-weight="' + (isSel ? '700' : '500') + '">' + esc(String(it.model).slice(0, 22)) + '</text>' +
+        '<rect x="165" y="' + (y + 5) + '" width="' + bw.toFixed(1) + '" height="14" rx="4" fill="' + (isSel ? 'var(--ok)' : 'var(--accent)') + '"/>' +
+        '<text x="' + (171 + bw).toFixed(1) + '" y="' + (y + 16) + '" fill="var(--muted)" font-size="12">' + esc(it.score + unit) + '</text></g>';
     });
     return svg + '</svg>';
   }
@@ -136,9 +160,11 @@ function buildBenchSvg(items, suite) {
       ly += 13;
     }
     placed.push({ x: lblX, y: ly });
-    svg += '<g><title>' + esc(it.model + ': ' + it.score + unit + ' · $' + it.costK + 'k') + '</title>' +
-      '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="6" fill="' + color + '" stroke="var(--surface)" stroke-width="1.5"/>' +
-      '<text x="' + lblX.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '" fill="var(--fg-2)" font-size="12">' + esc(String(it.model).split(' (')[0]) + '</text></g>';
+    const isSel = it.model === selModel;
+    svg += '<g class="b-dot" data-model="' + esc(it.model) + '" style="cursor:pointer;"><title>' + esc(it.model + ': ' + it.score + unit + ' · $' + it.costK + 'k') + '</title>' +
+      (isSel ? '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="var(--accent)" fill-opacity="0.22"/>' : '') +
+      '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (isSel ? '7.5' : '6') + '" fill="' + color + '" stroke="' + (isSel ? 'var(--fg)' : 'var(--surface)') + '" stroke-width="' + (isSel ? '2' : '1.5') + '"/>' +
+      '<text x="' + lblX.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '" fill="' + (isSel ? 'var(--fg)' : 'var(--fg-2)') + '" font-weight="' + (isSel ? '700' : '400') + '" font-size="12">' + esc(String(it.model).split(' (')[0]) + '</text></g>';
   });
   return svg + '</svg>';
 }

@@ -127,11 +127,11 @@
   .explore-preview {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 18px;
+    gap: 10px;
+    padding: 15px;
     position: sticky;
-    top: 118px;
-    max-height: calc(100dvh - 140px);
+    top: 114px;
+    max-height: calc(100dvh - 130px);
     overflow-y: auto;
   }
 }

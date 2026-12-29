@@ -774,7 +774,11 @@ _AI_DEV_RE = re.compile(
     re.I,
 )
 _EVERGREEN_EXCLUDE_RE = re.compile(
-    r"(free-programming-books|freecodecamp|build-your-own-x|developer-roadmap|public-apis|coding-interview-university)",
+    r"(free-programming-books|freecodecamp|build-your-own-x|developer-roadmap|public-apis|coding-interview-university|\bmitnc\b)",
+    re.I,
+)
+_LICENSE_EXCLUDE_RE = re.compile(
+    r"\b(mit\s*\+\s*no\s+capture|permissive\s+license|software\s+license\s+excluding)\b",
     re.I,
 )
 
@@ -782,6 +786,8 @@ _EVERGREEN_EXCLUDE_RE = re.compile(
 def _is_ai_dev_repo(full_name: str, desc: str, topics: Optional[List[str]] = None) -> bool:
     """Filter tool-agnostic velocity hits to AI/agent/dev-tool relevance using word boundaries."""
     if _EVERGREEN_EXCLUDE_RE.search(full_name or ""):
+        return False
+    if _LICENSE_EXCLUDE_RE.search(desc or ""):
         return False
     hay = f"{full_name} {desc} {' '.join(topics or [])}"
     return bool(_AI_DEV_RE.search(hay))

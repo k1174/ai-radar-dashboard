@@ -46,7 +46,27 @@ EMOJI_RE = re.compile(
     "\U0001F300-\U0001FAFF"
     "\U00002600-\U000026FF"
     "\U00002700-\U000027BF"
+    "\uFE0E\uFE0F\u200D"
     "]+"
+)
+NOISE_REPO_RE = re.compile(
+    r"(free-programming-books|freecodecamp|build-your-own-x|developer-roadmap|public-apis|coding-interview-university|\bmitnc\b|mit\s*\+\s*no\s+capture\s+license)",
+    re.I,
+)
+OFF_TOPIC_RE = re.compile(
+    r"(\bdinghy\s+chat\b|\bwee\s+woo\b|anomalyco/bloodshot|weavon/weavon|lobste\.rs\s+ai\s*/\s*systems\s+feed)",
+    re.I,
+)
+
+CANONICAL_TYPES = (
+    "Models & Inference",
+    "Agents & Harnesses",
+    "Skills & Packs",
+    "MCP Servers",
+    "Protocols & SDKs",
+    "Papers & Evals",
+    "Security",
+    "Apps & Dev Tools",
 )
 
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -213,7 +233,8 @@ def _clean_summary(desc: str) -> str:
     if re.match(r"^release:\s*v?\d+\.\d+", s, re.I):
         return ""
     s = re.sub(r"^Packages\s+Package\s+Version\s+Registry\s+In\s+this\s+release\s*", "", s, flags=re.I).strip()
-    # Strip trailing Discord / Twitter / X / Telegram invite blocks & bare URLs
+    # Strip trailing Discord / Twitter / X / Telegram invite blocks, Product Hunt boilerplate & bare URLs
+    s = re.sub(r"\s*Discussion\s*\|\s*Link\s*$", "", s, flags=re.I)
     s = re.sub(r"\s*(?:Discord|Twitter|X|Telegram|Join(?:\s+here)?|Follow(?:\s+here)?)\s*:\s*https?://\S+", "", s, flags=re.I)
     s = re.sub(r"https?://\S+", "", s)
     # Strip GitHub :shortcode: tokens and raw emoji pictographs
@@ -223,28 +244,41 @@ def _clean_summary(desc: str) -> str:
     return s
 
 
+def _match_kind_text(text: str) -> Optional[str]:
+    """Match scannable kind label strictly against primary text (title + description)."""
+    if re.search(r"\b(papers?|arxiv|hf daily|benchmarks?|bench|evals?)\b", text):
+        return "Papers"
+    if re.search(r"\b(esp32|esp-idf|firmware|embedded|xtensa)\b", text):
+        return "ESP32"
+    if re.search(r"\b(skills?|skills\.sh|clawhub|allagentskills)\b", text):
+        return "Skills"
+    if re.search(r"\b(agent harness(?:es)?|multi-agent|swarms?|subagents?|claude code|codex|antigravity|opencode|cursor|gemini-cli)\b", text):
+        return "Harnesses"
+    if re.search(r"\b(mcp|docker hub mcp|a2a|ag-ui|webmcp|protocols?)\b", text):
+        return "MCP"
+    if re.search(r"\b(web scrap\w*|frontend|ui |css|tailwind|design|react|browser|playwright|stagehand)\b", text):
+        return "UI"
+    if re.search(r"\b(openrouter|models?|glm-|kimi|gemini|opus|sonnet|gpt-|llama|ollama|qwen|mistral)\b", text):
+        return "Models"
+    if re.search(r"\b(sdk|crate|rust|python|npm|pypi|homebrew|cli|extension|vsx)\b", text):
+        return "CLI & SDK"
+    if re.search(r"\b(workflow automation)\b", text):
+        return "Tools"
+    return None
+
+
 def _infer_kind(item: Dict[str, Any]) -> str:
-    """Assign a crisp, scannable kind label (Skills, MCP, Models, Harnesses, Papers, Security, UI, CLI)."""
+    """Assign a crisp, scannable kind label from title+desc FIRST, respecting skill registries."""
     if item.get("riskLevel") == "alert" or item.get("alert"):
         return "Security"
-    hay = f"{item.get('title', '')} {item.get('desc', '')} {item.get('channel', '')} {item.get('category', '')}".lower()
-    if re.search(r"\b(papers?|arxiv|hf daily|benchmarks?|bench|evals?)\b", hay):
-        return "Papers"
-    if re.search(r"\b(skills?|skills\.sh|clawhub|allagentskills|prompts?)\b", hay):
+    primary = f"{item.get('title', '')} {item.get('desc', '')}".lower()
+    fallback = f"{item.get('channel', '')} {item.get('category', '')}".lower()
+    matched = _match_kind_text(primary)
+    if matched == "UI" and re.search(r"\b(skills\.sh|clawhub|allagentskills|rising skills)\b", fallback):
         return "Skills"
-    if re.search(r"\b(mcp|docker hub mcp|a2a|ag-ui|webmcp|protocols?)\b", hay):
-        return "MCP"
-    if re.search(r"\b(harness(?:es)?|claude code|codex|antigravity|opencode|cursor|swarms?|subagents?)\b", hay):
-        return "Harnesses"
-    if re.search(r"\b(openrouter|models?|glm-|kimi|gemini|opus|sonnet|gpt-|llama|ollama|qwen|mistral)\b", hay):
-        return "Models"
-    if re.search(r"\b(frontend|ui |css|tailwind|design|react|browser|playwright|stagehand)\b", hay):
-        return "UI"
-    if re.search(r"\b(esp32|esp-idf|firmware|embedded|xtensa)\b", hay):
-        return "ESP32"
-    if re.search(r"\b(sdk|crate|rust|python|npm|pypi|homebrew|cli|extension|vsx)\b", hay):
-        return "CLI & SDK"
-    return "Tools"
+    if matched:
+        return matched
+    return _match_kind_text(fallback) or "Tools"
 
 
 def _split_owner_repo(title: str) -> Tuple[str, str]:
@@ -253,6 +287,113 @@ def _split_owner_repo(title: str) -> Tuple[str, str]:
     if m:
         return m.group(2), m.group(1)
     return str(title or "").strip(), ""
+
+
+def _infer_domain_tags(item: Dict[str, Any], primary_type: str) -> List[str]:
+    """Assign up to 2 cross-cutting #domain tags answering 'WHAT IS IT FOR?'."""
+    hay = " ".join(
+        str(item.get(k) or "")
+        for k in ("title", "desc", "summary", "channel", "source", "category")
+    ).lower()
+    tags: List[str] = []
+
+    if re.search(r"\b(esp32|esp-idf|embedded|firmware|xtensa|jtag|probe-rs|slint)\b", hay):
+        tags.append("#esp32")
+    if re.search(r"\b(frontend|ui |css|tailwind|design|react|browser|playwright|stagehand|devtools|modern-web|21st\.dev|web scrap\w*|websitebench|webmcp)\b", hay):
+        tags.append("#frontend-ui")
+    if primary_type != "Security" and re.search(r"\b(security|infostealer|malware|vetter|vetting|sonarqube|zero-knowledge|prompt injection|sandbox|red-team|sarif|advisory|oversight|security audit|firmware audit)\b", hay):
+        tags.append("#security")
+    if re.search(r"\b(agent memory|shared memory|cross-session.*memory|long-term.*memory|memory[- ]writer|memory module|mem0|ontology|knowledge-graph|context engineering|self-improving|compaction)\b", hay):
+        tags.append("#memory-context")
+    if re.search(r"\b(diagram|excalidraw|research-visuals|demo visuals|explainer-video|3d |b-rep|sculta|clipy|codeworld|evo4d|video generation|screen recorder|canvas)\b", hay):
+        tags.append("#diagrams-media")
+    if re.search(r"\b(reverse engineer|binary|rea\b|vulnerability research|gpt-6\.2 cyber)\b", hay):
+        tags.append("#reverse-eng")
+    return tags[:2]
+
+
+def classify_type_and_tags(item: Dict[str, Any]) -> Tuple[str, List[str]]:
+    """Source-first 2-axis classifier: 1 mutually-exclusive Type + up to 2 #domain tags."""
+    title = str(item.get("title") or "")
+    desc = str(item.get("desc") or item.get("summary") or "")
+    src = str(item.get("channel") or item.get("source") or "")
+    cat = str(item.get("category") or "")
+    title_l = title.lower()
+    desc_l = desc.lower()
+    src_l = src.lower()
+    cat_l = cat.lower()
+    text_l = f"{title_l} {desc_l}"
+
+    # Precedence 1: Security advisories & safety alerts
+    if item.get("riskLevel") == "alert" or item.get("alert") or cat_l == "security & safety":
+        t = "Security"
+    # Precedence 2: Source-locked Papers & Evals (never leaked to Models or Harnesses)
+    elif (
+        re.search(r"\b(arxiv|hf daily papers|huggingface daily papers)\b", src_l)
+        or cat_l in ("papers", "evals")
+        or re.search(r"\b(technical report|benchmark|terminal-bench|inspect ai|websitebench|codeworld-bench|codar-dna-bench|editrl)\b", title_l)
+    ):
+        t = "Papers & Evals"
+    # Precedence 3: Explicit high-confidence overrides for registries, SDKs, CLIs, articles & tools
+    elif re.search(r"\bmcp registry\b", title_l):
+        t = "Protocols & SDKs"
+    elif re.search(r"\b(multi-index zero-hardcode radar|playwright-cli|browser use|stagehand|datasette edit|zero-knowledge mcp bridge|fast-anything|agent-manager|cc-switch-cli|ccusage|clipy|modern-web-guidance|21st\.dev|scrapling|n8n|morluto/rea)\b", f"{title_l} {src_l}"):
+        t = "Apps & Dev Tools"
+    elif re.search(r"\b(cline|claude-dev|anthropic\.claude-code|openclaw|nvidia open computer agent|noca|\broque\b|gemini-cli|ruflo|yetone/alma|antigravity|claude code|opencode|harness tax)\b", title_l):
+        t = "Agents & Harnesses"
+    elif re.search(r"\b(rmcp|fastmcp|pydantic-ai|pydanticai|mcp python sdk|openai agents sdk|ag-ui|a2a protocol|mcp apps|ext-apps|e2b sdk|mastra|mem0|esp-idf|slint)\b", title_l):
+        t = "Protocols & SDKs"
+    elif re.search(r"\b(tinyasr|opus|sonnet|gemini helium|kimi|tencent hy|gpt-6\.2|ollama|glm-5\.4)\b", title_l):
+        t = "Models & Inference"
+    # Precedence 4: Dedicated Skill Registries (keeps ESP32/UI/video skills inside Skills & Packs)
+    elif re.search(r"\b(skills\.sh|clawhub|rising skills|allagentskills)\b", src_l) and not re.search(r"\b(awesome-.*skills|diagram|research-visuals)\b", title_l):
+        t = "Skills & Packs"
+    elif re.search(r"\b(skills\.sh|clawhub|rising skills|allagentskills)\b", src_l) or re.search(r"(-skill\b|/skills/|agent-skills|gstack|superpowers|explainer-video|research-visuals|diagram-design|excalidraw|unslop|impeccable|taste-skill|skill-vetter|self-improving-agent|ontology)", title_l):
+        t = "Skills & Packs"
+    # Precedence 5: MCP Servers & Sandboxed Containers
+    elif re.search(r"\b(docker hub mcp|npm mcp|github mcp|context7 mcp|hf mcp spaces)\b", src_l) or re.search(r"(-mcp\b|mcp/|mcp server|context7 mcp|devtools mcp|agy-fast|freefall|sculta|worldmonitor|gitlab-mcp|graphify|context7\.mcpb|chrome-devtools-mcp)", title_l):
+        t = "MCP Servers"
+    # Precedence 6: Remaining description-based fallbacks
+    elif re.search(r"\b(agent harness|multi-agent swarm|coding agent|autonomous.*agent|computer automation)\b", text_l):
+        t = "Agents & Harnesses"
+    elif re.search(r"\b(mcp server|model context protocol server)\b", text_l):
+        t = "MCP Servers"
+    elif re.search(r"\b(foundation model|language model|speech to text|openrouter)\b", text_l):
+        t = "Models & Inference"
+    elif re.search(r"\b(sdk|protocol|specification|rust library|python framework)\b", text_l):
+        t = "Protocols & SDKs"
+    elif re.search(r"\b(playwright|browser engine|web scraping|component registry|workflow automation)\b", text_l):
+        t = "Apps & Dev Tools"
+    elif "mcp" in src_l:
+        t = "MCP Servers"
+    else:
+        t = "Apps & Dev Tools"
+
+    return t, _infer_domain_tags(item, t)
+
+
+def collapse_patch_releases(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Collapse consecutive MCP Registry v1.8.x patch releases in discovery_items to newest."""
+    reg_items = [d for d in items if re.match(r"^MCP Registry:\s*v?\d+\.\d+\.\d+", str(d.get("title") or ""), re.I)]
+    if len(reg_items) <= 1:
+        return items
+
+    def _ver_key(d: Dict[str, Any]) -> Tuple[int, ...]:
+        m = re.search(r"v?(\d+)\.(\d+)\.(\d+)", str(d.get("title") or ""))
+        return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+    keep_id = max(reg_items, key=_ver_key).get("id")
+    drop_ids = {d.get("id") for d in reg_items if d.get("id") != keep_id}
+    return [d for d in items if d.get("id") not in drop_ids]
+
+
+def enrich_radar_items(items: List[Dict[str, Any]]) -> None:
+    """Annotate curated Radar items with canonical 2-axis type + #domain tags."""
+    for item in items:
+        item["summary"] = _clean_summary(str(item.get("summary") or ""))
+        p_type, tags = classify_type_and_tags(item)
+        item["type"] = p_type
+        item["tags"] = tags
 
 
 def enrich_discovery_items(items: List[Dict[str, Any]], ref_date: Optional[str] = None) -> None:
@@ -286,7 +427,7 @@ def enrich_discovery_items(items: List[Dict[str, Any]], ref_date: Optional[str] 
             elif iid.startswith("tf-"):
                 item["origin"] = "tool-finder"
             else:
-                item["origin"] = "curated"
+                item["origin"] = "catalog"
 
         item["platform"] = _infer_platform(item)
         item["title"] = _clean_display_title(str(item.get("title") or ""))
@@ -299,9 +440,12 @@ def enrich_discovery_items(items: List[Dict[str, Any]], ref_date: Optional[str] 
         item["velocityPerDay"] = round(vel, 1)
         item["riskLevel"] = _classify_risk(item)
         item["kind"] = _infer_kind(item)
+        p_type, p_tags = classify_type_and_tags(item)
+        item["type"] = p_type
+        item["tags"] = p_tags
         # Keep raw category consistent with the crisp scannable taxonomy when legacy bucket is generic
         if str(item.get("category") or "").strip().lower() in ("", "engineering & perf", "docs & utilities"):
-            item["category"] = item["kind"]
+            item["category"] = p_type
 
         if unit != "date" and val > 0:
             item["metricFormatted"] = f"{_format_compact(val)} {unit}"
@@ -310,7 +454,7 @@ def enrich_discovery_items(items: List[Dict[str, Any]], ref_date: Optional[str] 
         else:
             lbl = str(item.get("metricLabel") or "").strip()
             item["metricFormatted"] = lbl if lbl and not re.match(r"^\d{4}-\d{2}-\d{2}$", lbl) else "Release"
-            pop_score = 40.0 if item["origin"] == "curated" else 34.0
+            pop_score = 40.0 if item["origin"] in ("catalog", "curated") else 34.0
 
         vel_score = min(15.0, math.log10(vel + 1) * 5.6) if vel > 0 else 0.0
 
@@ -420,7 +564,9 @@ def merge_snapshot_discovery_items(
         title = (item.get("title") or "").strip()
         if not title or not url:
             continue
-        if re.search(r"(free-programming-books|freecodecamp|build-your-own-x|developer-roadmap|public-apis|coding-interview-university)", f"{title} {url}", re.I):
+        if NOISE_REPO_RE.search(f"{title} {url} {item.get('summary', '')}"):
+            continue
+        if OFF_TOPIC_RE.search(f"{title} {url} {item.get('summary', '')}"):
             continue
         nu = _norm_url(url)
         nt = title.lower()
@@ -631,7 +777,15 @@ def build_payload(
         for br in tf.get("homebrew", []):
             _append_tf(f"tf-br-{br['id']}", "IDE & CLIs", "Homebrew", br["name"], f"v{br.get('version', '')}", 1000, br.get("url", ""), br.get("description", ""), br.get("flags", []), br.get("install_hint", ""))
 
+    # Drop evergreen/license/off-topic noise & collapse duplicate MCP Registry patch releases
+    filtered_disc = [
+        d for d in data.get("discovery_items", [])
+        if not NOISE_REPO_RE.search(f"{d.get('title', '')} {d.get('url', '')} {d.get('desc', '')}")
+        and not OFF_TOPIC_RE.search(f"{d.get('title', '')} {d.get('url', '')} {d.get('desc', '')}")
+    ]
+    data["discovery_items"] = collapse_patch_releases(filtered_disc)
     enrich_discovery_items(data.get("discovery_items", []))
+    enrich_radar_items(data.get("radar_items", []))
     deltas = compute_snapshot_deltas(snapshots, data.get("discovery_items", []), data.get("radar_items", []))
 
     return {

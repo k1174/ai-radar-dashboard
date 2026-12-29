@@ -188,34 +188,43 @@ function openExportBrief() {
 /* Instant zero-animation Ctrl+K Command Palette */
 function buildPaletteEntries(query) {
   const q = String(query || '').trim().toLowerCase();
+  const rawQ = String(query || '').trim();
   const base = [
     { group: 'View', title: 'Today', sub: 'Daily summary, advisories & top highlights', run: () => switchTab('today') },
-    { group: 'View', title: 'Explore — Curated', sub: RADAR_ITEMS.length + ' curated Radar entries', run: () => { APP_STATE.explore.scope = 'curated'; syncExploreControls(); switchTab('explore'); } },
-    { group: 'View', title: 'Explore — All Discovered', sub: DISC_ITEMS.length + ' tools, skills, MCP & papers', run: () => { APP_STATE.explore.scope = 'all'; syncExploreControls(); switchTab('explore'); } },
-    { group: 'View', title: 'Benchmarks', sub: 'Efficiency frontier & leaderboards', run: () => switchTab('benchmarks') },
+    { group: 'View', title: 'Explore — All Unified', sub: ALL_UNIFIED.length + ' unique items (Verified + Live)', run: () => goExplore('all', 'All', '') },
+    { group: 'View', title: 'Explore — Verified Only', sub: VERIFIED_POOL.length + ' curated Radar entries', run: () => goExplore('curated', 'All', '') },
+    { group: 'View', title: 'Explore — Installable Tools', sub: ALL_UNIFIED.filter(i => !!i.installCmd).length + ' items with copyable commands', run: () => goExplore('all', 'All', '', 'cmd') },
+    { group: 'View', title: 'Benchmarks', sub: 'Efficiency frontier & takeaways', run: () => switchTab('benchmarks') },
     { group: 'View', title: 'Ecosystem Map', sub: 'Interactive architecture lineage', run: () => { APP_STATE.moreTab = 'graph'; switchTab('more'); } },
     { group: 'View', title: 'Workspace & CLI', sub: 'Token budget & copyable commands', run: () => { APP_STATE.moreTab = 'workspace'; switchTab('more'); } },
     { group: 'Action', title: 'Toggle Theme', sub: 'Current: ' + APP_STATE.theme, run: () => applyTheme(APP_STATE.theme === 'dark' ? 'light' : 'dark') },
-    { group: 'Action', title: 'Review Security Advisories', sub: getAllAlerts().length + ' active', run: () => jumpToAlerts() },
+    { group: 'Action', title: 'Review Security Advisories', sub: getAllAlerts().length + ' unique active', run: () => jumpToAlerts() },
     { group: 'Action', title: 'Export Saved Brief', sub: 'Copy or download Markdown', run: () => openExportBrief() }
   ];
-  const items = [];
+  const matches = [];
   if (q.length >= 2) {
-    RADAR_ITEMS.forEach(r => {
-      const u = UNIFIED_MAP[r.id];
-      if (u && (u.title + ' ' + u.source + ' ' + u.desc).toLowerCase().indexOf(q) >= 0) {
-        items.push({ group: 'Curated', title: u.title, sub: u.source + ' · ' + u.badge, run: () => openDetail(u.id, [u.id]) });
-      }
-    });
-    DISC_ITEMS.forEach(d => {
-      const u = UNIFIED_MAP[d.id];
-      if (u && (u.title + ' ' + u.source + ' ' + u.desc).toLowerCase().indexOf(q) >= 0) {
-        items.push({ group: 'Explore', title: u.title, sub: u.source + (u.metric && u.metric !== 'Release' ? ' · ' + u.metric : ''), run: () => openDetail(u.id, [u.id]) });
+    ALL_UNIFIED.forEach(u => {
+      if (itemSearchHay(u).indexOf(q) >= 0) {
+        matches.push({
+          group: u.originGroup === 'verified' ? 'Verified' : u.topicKind,
+          title: u.shortTitle || u.title,
+          sub: u.source + (u.metric && u.metric !== 'Release' ? ' · ' + u.metric : (u.badge ? ' · ' + u.badge : '')),
+          run: () => openDetail(u.id, [u.id])
+        });
       }
     });
   }
   const filteredBase = q ? base.filter(b => (b.group + ' ' + b.title + ' ' + b.sub).toLowerCase().indexOf(q) >= 0) : base;
-  return filteredBase.concat(items.slice(0, 16));
+  const out = filteredBase.concat(matches.slice(0, 12));
+  if (q.length >= 2 && matches.length > 0) {
+    out.push({
+      group: 'Explore',
+      title: 'Show all ' + matches.length + ' match' + (matches.length === 1 ? '' : 'es') + ' for "' + rawQ + '" in Explore',
+      sub: 'Filter full list with highlights & preview pane',
+      run: () => goExplore('all', 'All', rawQ)
+    });
+  }
+  return out;
 }
 
 function renderPaletteList(query) {

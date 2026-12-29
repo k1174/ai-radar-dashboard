@@ -34,7 +34,7 @@ function loadState() {
     theme: 'light',
     statusById: {},
     compareIds: [],
-    exploreScope: 'curated',
+    exploreScope: 'all',
     exploreSort: 'smart'
   };
   try {
@@ -71,9 +71,11 @@ const APP_STATE = {
   compareIds: Array.isArray(persisted.compareIds) ? persisted.compareIds.slice(0, 4) : [],
   activeSnapDate: SNAPSHOT_DELTAS.length ? SNAPSHOT_DELTAS[SNAPSHOT_DELTAS.length - 1].date : '',
   explore: {
-    scope: persisted.exploreScope === 'curated' ? 'curated' : 'all',
+    scope: ['all', 'curated', 'live'].includes(persisted.exploreScope) ? persisted.exploreScope : 'all',
     query: '',
     kind: 'All',
+    tag: 'all',
+    facet: 'all',
     grouped: true,
     sort: ['smart', 'date', 'fast', 'name'].includes(persisted.exploreSort) ? persisted.exploreSort : 'smart',
     savedOnly: false,
@@ -86,7 +88,8 @@ const APP_STATE = {
     suite: Object.keys(BENCH_SUITES)[0] || '',
     mode: 'log',
     sortKey: 'score',
-    sortDir: 'desc'
+    sortDir: 'desc',
+    selectedModel: ''
   },
   graph: { selectedId: null },
   drawerContextIds: [],
@@ -145,19 +148,17 @@ function highlightText(val, query) {
   return safe.replace(new RegExp('(' + escaped + ')', 'gi'), '<mark class="hl">$1</mark>');
 }
 
-/* Unified 9-category taxonomy so switching All <-> Verified NEVER jumps or renames buttons */
+/* Canonical 8 mutually-exclusive Types (fallback when legacy JSON lacks item.type) */
 function mapUnifiedCategory(raw) {
   const s = String(raw || '').toLowerCase();
   if (s.indexOf('security') >= 0 || s.indexOf('safety') >= 0) return 'Security';
-  if (s.indexOf('model') >= 0) return 'Models';
-  if (s.indexOf('harness') >= 0) return 'Harnesses';
-  if (s.indexOf('skill') >= 0) return 'Skills';
-  if (s.indexOf('mcp') >= 0) return 'MCP';
-  if (s.indexOf('protocol') >= 0 || s.indexOf('sdk') >= 0 || s.indexOf('cli') >= 0 || s.indexOf('infra') >= 0) return 'Protocols & SDKs';
   if (s.indexOf('paper') >= 0 || s.indexOf('eval') >= 0 || s.indexOf('bench') >= 0) return 'Papers & Evals';
-  if (s.indexOf('ui') >= 0 || s.indexOf('web') >= 0 || s.indexOf('frontend') >= 0 || s.indexOf('browser') >= 0) return 'UI & Browser';
-  if (s.indexOf('esp32') >= 0 || s.indexOf('embedded') >= 0 || s.indexOf('hardware') >= 0) return 'Hardware';
-  return 'Tools';
+  if (s.indexOf('model') >= 0 || s.indexOf('inference') >= 0) return 'Models & Inference';
+  if (s.indexOf('harness') >= 0 || s.indexOf('agent') >= 0) return 'Agents & Harnesses';
+  if (s.indexOf('skill') >= 0 || s.indexOf('pack') >= 0) return 'Skills & Packs';
+  if (s.indexOf('mcp') >= 0) return 'MCP Servers';
+  if (s.indexOf('protocol') >= 0 || s.indexOf('sdk') >= 0) return 'Protocols & SDKs';
+  return 'Apps & Dev Tools';
 }
 
 function categoryMeta(cat) {
@@ -166,21 +167,21 @@ function categoryMeta(cat) {
   if (c.indexOf('skill') >= 0) return { ico: 'catSkill', tone: 'tone-skills' };
   if (c.indexOf('protocol') >= 0 || c.indexOf('sdk') >= 0) return { ico: 'catProto', tone: 'tone-cli' };
   if (c.indexOf('mcp') >= 0) return { ico: 'catMcp', tone: 'tone-mcp' };
-  if (c.indexOf('harness') >= 0) return { ico: 'catHarness', tone: 'tone-harnesses' };
-  if (c.indexOf('model') >= 0) return { ico: 'catModel', tone: 'tone-models' };
+  if (c.indexOf('harness') >= 0 || c.indexOf('agent') >= 0) return { ico: 'catHarness', tone: 'tone-harnesses' };
+  if (c.indexOf('model') >= 0 || c.indexOf('inference') >= 0) return { ico: 'catModel', tone: 'tone-models' };
   if (c.indexOf('paper') >= 0 || c.indexOf('eval') >= 0) return { ico: 'catPaper', tone: 'tone-papers' };
-  if (c.indexOf('ui') >= 0 || c.indexOf('browser') >= 0) return { ico: 'catUi', tone: 'tone-ui' };
-  if (c.indexOf('hardware') >= 0 || c.indexOf('esp32') >= 0) return { ico: 'catChip', tone: 'tone-cli' };
-  return { ico: 'catSdk', tone: 'tone-cli' };
+  return { ico: 'catUi', tone: 'tone-ui' };
 }
 
 function normalizeUnified(kind, item) {
   if (kind === 'radar') {
     const rawCat = String(item.category || 'Tools').trim();
-    const unified = mapUnifiedCategory(rawCat);
+    const unified = String(item.type || '').trim() || mapUnifiedCategory(rawCat);
+    const tags = Array.isArray(item.tags) ? item.tags.slice(0, 2) : [];
     return {
       kind: 'radar',
       topicKind: unified,
+      tags: tags,
       rawCategory: rawCat,
       id: item.id,
       title: item.title || 'Untitled',
@@ -205,11 +206,13 @@ function normalizeUnified(kind, item) {
       raw: item
     };
   }
-  const rawDiscCat = String(item.kind || item.category || 'Tools').trim();
-  const unifiedDisc = item.riskLevel === 'alert' ? 'Security' : mapUnifiedCategory(rawDiscCat);
+  const rawDiscCat = String(item.category || item.kind || 'Tools').trim();
+  const unifiedDisc = item.riskLevel === 'alert' ? 'Security' : (String(item.type || '').trim() || mapUnifiedCategory(rawDiscCat));
+  const discTags = Array.isArray(item.tags) ? item.tags.slice(0, 2) : [];
   return {
     kind: 'discovery',
     topicKind: unifiedDisc,
+    tags: discTags,
     rawCategory: rawDiscCat,
     id: item.id,
     title: item.title || 'Untitled',
@@ -226,7 +229,7 @@ function normalizeUnified(kind, item) {
     velocityPerDay: typeof item.velocityPerDay === 'number' ? item.velocityPerDay : 0,
     desc: item.desc || '',
     rationale: '',
-    confidence: item.origin === 'curated' ? 'Verified' : (item.origin === 'tool-finder' ? 'tool-finder' : 'Live Feed'),
+    confidence: item.origin === 'tool-finder' ? 'tool-finder' : (item.origin === 'snapshot' ? 'Live Feed' : 'Catalog'),
     installCmd: item.installCmd || '',
     flags: Array.isArray(item.flags) ? item.flags : [],
     clusterLinks: [],
@@ -235,23 +238,121 @@ function normalizeUnified(kind, item) {
   };
 }
 
+function normUrlKey(url) {
+  return String(url || '').trim().replace(/\/+$/, '').toLowerCase();
+}
+
+function domainOf(url) {
+  const s = safeUrl(url);
+  if (!s || s === '#') return '';
+  try {
+    return new URL(s).hostname.replace(/^www\./i, '');
+  } catch (_e) {
+    return '';
+  }
+}
+
 const UNIFIED_MAP = {};
-RADAR_ITEMS.forEach(r => { UNIFIED_MAP[r.id] = normalizeUnified('radar', r); });
-DISC_ITEMS.forEach(d => { UNIFIED_MAP[d.id] = normalizeUnified('discovery', d); });
+const VERIFIED_POOL = [];
+const LIVE_POOL = [];
+const ALL_UNIFIED = [];
+const DISC_BY_URL = {};
+
+DISC_ITEMS.forEach(d => {
+  const normD = normalizeUnified('discovery', d);
+  const uk = normUrlKey(normD.url);
+  if (uk && uk !== '#') DISC_BY_URL[uk] = normD;
+});
+
+const MERGED_DISC_IDS = {};
+RADAR_ITEMS.forEach(r => {
+  const v = normalizeUnified('radar', r);
+  const uk = normUrlKey(v.url);
+  const dup = uk && uk !== '#' ? DISC_BY_URL[uk] : null;
+  if (dup) {
+    // Field-level merge: preserve Verified rationale/ring/category AND Discovery velocity/metric/installCmd
+    MERGED_DISC_IDS[dup.id] = v.id;
+    v.mergedLiveId = dup.id;
+    if (!v.metric && dup.metric && dup.metric !== 'Release') v.metric = dup.metric;
+    if (dup.velocityPerDay > 0) v.velocityPerDay = dup.velocityPerDay;
+    if (!v.installCmd && dup.installCmd) v.installCmd = dup.installCmd;
+    if (dup.owner && !v.owner) v.owner = dup.owner;
+    if (dup.platform && dup.platform !== 'Packages & Code') v.livePlatform = dup.platform;
+    if (dup.riskLevel === 'alert') v.riskLevel = 'alert';
+    if (dup.flags && dup.flags.length) v.flags = Array.from(new Set(v.flags.concat(dup.flags)));
+    if (dup.tags && dup.tags.length) v.tags = Array.from(new Set((v.tags || []).concat(dup.tags))).slice(0, 2);
+    UNIFIED_MAP[dup.id] = v;
+  }
+  v.originGroup = 'verified';
+  UNIFIED_MAP[v.id] = v;
+  VERIFIED_POOL.push(v);
+  ALL_UNIFIED.push(v);
+});
+
+DISC_ITEMS.forEach(d => {
+  if (MERGED_DISC_IDS[d.id]) return;
+  const u = normalizeUnified('discovery', d);
+  u.originGroup = 'live';
+  UNIFIED_MAP[u.id] = u;
+  LIVE_POOL.push(u);
+  ALL_UNIFIED.push(u);
+});
+
+const REF_DATE_ISO = (() => {
+  let maxD = '';
+  ALL_UNIFIED.forEach(it => {
+    const d = String(it.date || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d > maxD) maxD = d;
+  });
+  return maxD;
+})();
 
 function getUnifiedById(id) {
   return UNIFIED_MAP[id] || null;
 }
 
 function getAllAlerts() {
-  const list = [];
-  RADAR_ITEMS.forEach(r => {
-    if (r.category === 'Security & Safety') list.push(UNIFIED_MAP[r.id]);
-  });
-  DISC_ITEMS.forEach(d => {
-    if (d.riskLevel === 'alert' || d.alert) list.push(UNIFIED_MAP[d.id]);
-  });
-  return list;
+  return ALL_UNIFIED.filter(it => it.riskLevel === 'alert' || it.topicKind === 'Security');
+}
+
+function isWithinDays(item, maxDays) {
+  return daysSince(item.date, REF_DATE_ISO) <= maxDays;
+}
+
+function isVettedOrSafe(item) {
+  return item.originGroup === 'verified' || item.riskLevel === 'sandbox' || item.riskLevel === 'clean';
+}
+
+function matchesFacet(item, facet) {
+  if (!facet || facet === 'all') return true;
+  if (facet === 'cmd') return !!item.installCmd;
+  if (facet === '7d') return isWithinDays(item, 7);
+  if (facet === 'safe') return item.originGroup === 'verified' || item.riskLevel === 'sandbox';
+  return true;
+}
+
+function itemSearchHay(it) {
+  return (it.title + ' ' + it.owner + ' ' + it.desc + ' ' + it.rationale + ' ' + it.source + ' ' + (it.topicKind || '') + ' ' + (it.tags || []).join(' ') + ' ' + (it.rawCategory || '') + ' ' + (it.installCmd || '')).toLowerCase();
+}
+
+function getRelatedItems(item, limit) {
+  if (!item) return [];
+  const stop = { the: 1, and: 1, for: 1, with: 1, from: 1, into: 1, your: 1, that: 1, this: 1, are: 1, new: 1, via: 1, agent: 1, agents: 1, open: 1, source: 1 };
+  const tok = s => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9-]+/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !stop[w]));
+  const baseToks = tok(item.title + ' ' + item.desc);
+  return ALL_UNIFIED
+    .filter(x => x.id !== item.id)
+    .map(x => {
+      let sc = x.topicKind === item.topicKind ? 3 : 0;
+      const xt = tok(x.title + ' ' + x.desc);
+      baseToks.forEach(w => { if (xt.has(w)) sc += 2; });
+      if (x.originGroup === 'verified' && sc >= 3) sc += 1;
+      return { it: x, sc: sc };
+    })
+    .filter(r => r.sc >= 3)
+    .sort((a, b) => b.sc - a.sc || (b.it.signalScore || 0) - (a.it.signalScore || 0))
+    .slice(0, limit || 3)
+    .map(r => r.it);
 }
 
 function formatShortDate(iso) {
@@ -337,9 +438,10 @@ function formatCompactVel(v) {
 function renderCleanRow(item, opts) {
   const st = getItemStatus(item.id);
   const saved = st && st !== 'skip';
-  const tk = item.topicKind || item.category || 'Tools';
+  const tk = item.topicKind || 'Apps & Dev Tools';
   const km = categoryMeta(tk);
   const hidePill = !!(opts && opts.inGroup);
+  const tagList = Array.isArray(item.tags) ? item.tags : [];
 
   let statMain = '';
   let statSub = '';
@@ -369,7 +471,7 @@ function renderCleanRow(item, opts) {
   const saveCls = (opts && opts.saveCls) || 'row-save';
   const shortT = item.shortTitle || item.title;
   const showOwner = item.owner && item.owner.toLowerCase() !== shortT.toLowerCase();
-  const pillLabel = tk === 'Skills' ? 'Skill' : tk;
+  const pillLabel = tk === 'Skills & Packs' ? 'Skill' : (tk === 'MCP Servers' ? 'MCP' : (tk === 'Models & Inference' ? 'Model' : (tk === 'Agents & Harnesses' ? 'Agent' : (tk === 'Papers & Evals' ? 'Paper' : (tk === 'Apps & Dev Tools' ? 'Tool' : tk)))));
   const q = (opts && opts.query) || '';
   const isSel = !!(opts && opts.selected);
 
@@ -391,6 +493,7 @@ function renderCleanRow(item, opts) {
       '<div class="feed-row-meta">' +
         (cleanSrc ? '<span>' + esc(cleanSrc) + '</span>' : '') +
         (item.date && statSub !== formatShortDate(item.date) ? '<span>' + (cleanSrc ? '· ' : '') + esc(formatShortDate(item.date)) + '</span>' : '') +
+        tagList.map(tg => '<span class="domain-tag">' + esc(tg) + '</span>').join('') +
       '</div>' +
     '</div>' +
     '<div class="feed-row-right">' +

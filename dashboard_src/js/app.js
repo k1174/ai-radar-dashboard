@@ -43,12 +43,15 @@ function refreshActiveView() {
 function jumpToAlerts() {
   APP_STATE.explore.scope = 'all';
   APP_STATE.explore.kind = 'All';
+  APP_STATE.explore.tag = 'all';
+  APP_STATE.explore.facet = 'all';
   APP_STATE.explore.savedOnly = false;
   APP_STATE.explore.riskOnly = true;
   APP_STATE.explore.query = '';
   APP_STATE.explore.limit = 40;
   syncExploreControls();
   switchTab('explore');
+  writeExploreHash();
 }
 
 function hydrateMasthead() {
@@ -164,6 +167,26 @@ function bindGlobalEvents() {
   bindGlobalEvents();
   updateGlobalCounters();
   renderCompareTray();
-  const hash = (location.hash || '').replace('#', '').toLowerCase();
-  switchTab(hash || 'today');
+  const rawHash = (location.hash || '').replace(/^#/, '');
+  const qIdx = rawHash.indexOf('?');
+  const hashTab = (qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash).toLowerCase();
+  if (qIdx >= 0) {
+    try {
+      const params = new URLSearchParams(rawHash.slice(qIdx + 1));
+      const sc = params.get('scope');
+      if (sc === 'all' || sc === 'curated' || sc === 'live') APP_STATE.explore.scope = sc;
+      const kd = params.get('kind');
+      if (kd) APP_STATE.explore.kind = kd;
+      const tg = params.get('tag');
+      if (tg) APP_STATE.explore.tag = tg;
+      const fc = params.get('facet');
+      if (fc === 'all' || fc === 'cmd' || fc === '7d' || fc === 'safe') APP_STATE.explore.facet = fc;
+      const qq = params.get('q');
+      if (qq) APP_STATE.explore.query = qq;
+      if (params.get('saved') === '1') APP_STATE.explore.savedOnly = true;
+      if (params.get('alerts') === '1') APP_STATE.explore.riskOnly = true;
+      syncExploreControls();
+    } catch (_e) { /* ignore malformed hash */ }
+  }
+  switchTab(hashTab || 'today');
 })();

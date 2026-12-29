@@ -62,23 +62,28 @@
           <div class="segmented" role="group" aria-label="Explore origin">
             <button id="scope-all" type="button" data-scope="all" class="seg-btn active pressable">All</button>
             <button id="scope-curated" type="button" data-scope="curated" class="seg-btn pressable">Verified</button>
+            <button id="scope-live" type="button" data-scope="live" class="seg-btn pressable">Live</button>
           </div>
         </div>
 
-        <!-- Quick Search Suggestions -->
-        <div class="suggest-row" id="explore-suggest-row" aria-label="Quick search suggestions">
-          <span class="suggest-lbl">Try:</span>
-          <button type="button" class="suggest-chip pressable" data-sq="design">design</button>
-          <button type="button" class="suggest-chip pressable" data-sq="browser">browser</button>
-          <button type="button" class="suggest-chip pressable" data-sq="security">security</button>
-          <button type="button" class="suggest-chip pressable" data-sq="model">model</button>
-          <button type="button" class="suggest-chip pressable" data-sq="esp32">esp32</button>
-          <button type="button" class="suggest-chip pressable" data-sq="rust">rust</button>
-          <button type="button" id="explore-clear-quick" class="link-btn pressable hidden" style="margin-left:auto;">Clear</button>
+        <!-- Quick Facets + Counted Search Suggestions -->
+        <div class="facet-wrap" id="explore-facet-wrap">
+          <div id="explore-facet-chips" class="facet-row" role="group" aria-label="Quick facets"></div>
+          <div class="suggest-row" id="explore-suggest-row" aria-label="Quick search suggestions">
+            <span class="suggest-lbl">Try:</span>
+            <button type="button" class="suggest-chip pressable" data-sq="design">design</button>
+            <button type="button" class="suggest-chip pressable" data-sq="model">model</button>
+            <button type="button" class="suggest-chip pressable" data-sq="esp32">esp32</button>
+            <button type="button" class="suggest-chip pressable" data-sq="browser">browser</button>
+            <button type="button" class="suggest-chip pressable" data-sq="security">security</button>
+            <button type="button" class="suggest-chip pressable" data-sq="rust">rust</button>
+            <button type="button" id="explore-clear-quick" class="link-btn pressable hidden" style="margin-left:auto;">Clear</button>
+          </div>
         </div>
 
-        <!-- Always-Visible Unified Category Chips -->
-        <div id="explore-kind-chips" class="chip-strip" role="group" aria-label="Filter by category"></div>
+        <!-- Always-Visible 8 Mutually-Exclusive Type Chips + #Domain Tag Filter -->
+        <div id="explore-kind-chips" class="chip-strip" role="group" aria-label="Filter by type"></div>
+        <div id="explore-tag-chips" class="tag-strip" role="group" aria-label="Filter by domain tag"></div>
 
         <!-- Compact View / Sort / Quick Filter Bar -->
         <div class="explore-meta-bar">

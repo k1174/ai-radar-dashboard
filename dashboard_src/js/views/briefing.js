@@ -10,27 +10,50 @@ function renderToday() {
   const savedIds = Object.keys(APP_STATE.statusById).filter(id => APP_STATE.statusById[id] && APP_STATE.statusById[id] !== 'skip');
   const savedItems = savedIds.map(getUnifiedById).filter(Boolean);
 
-  // Live counts for Intent Shortcut cards across Discovery
-  const allUnified = DISC_ITEMS.map(d => UNIFIED_MAP[d.id]).filter(Boolean);
-  const cntOf = cat => allUnified.filter(i => i.topicKind === cat).length;
+  // Live counts for Intent Shortcut cards across the 2-axis unified pool
+  const cntOfType = t => ALL_UNIFIED.filter(i => i.topicKind === t).length;
+  const cntOfTag = tg => ALL_UNIFIED.filter(i => (i.tags || []).includes(tg)).length;
 
-  const worthItems = DISC_ITEMS
-    .filter(d => d.riskLevel !== 'alert' && !d.alert)
+  // Balanced "Worth Knowing" diversity mix: 1 Adopt Agent/Harness + 1 Skill + 1 MCP Server + 1 Model
+  const nonAlert = ALL_UNIFIED.filter(i => i.riskLevel !== 'alert' && i.topicKind !== 'Security');
+  const worthItems = [];
+  const usedWorth = {};
+  const takeFirst = pred => {
+    const pick = nonAlert
+      .filter(i => !usedWorth[i.id] && pred(i))
+      .sort((a, b) => (b.signalScore || 0) - (a.signalScore || 0) || (b.velocityPerDay || 0) - (a.velocityPerDay || 0))[0];
+    if (pick) { usedWorth[pick.id] = true; worthItems.push(pick); }
+  };
+  takeFirst(i => i.originGroup === 'verified' && i.badge === 'Adopt' && i.topicKind === 'Agents & Harnesses');
+  takeFirst(i => i.topicKind === 'Skills & Packs');
+  takeFirst(i => i.topicKind === 'MCP Servers');
+  takeFirst(i => i.topicKind === 'Models & Inference' || i.topicKind === 'Papers & Evals');
+  nonAlert
     .slice()
     .sort((a, b) => (b.signalScore || 0) - (a.signalScore || 0))
-    .slice(0, 4)
-    .map(d => UNIFIED_MAP[d.id]);
+    .forEach(i => { if (worthItems.length < 4 && !usedWorth[i.id]) { usedWorth[i.id] = true; worthItems.push(i); } });
   const worthIds = worthItems.map(i => i.id);
 
   let html = '';
 
+  // 0. Compact 1-line Security Alert Strip (only when active advisories exist)
+  if (alerts.length) {
+    html += '<div class="alert-strip" role="status">' +
+      '<div class="alert-line-left">' +
+        '<span class="ico-slot" aria-hidden="true">' + icon('alert') + '</span>' +
+        '<span><strong>' + alerts.length + ' active security advisor' + (alerts.length === 1 ? 'y' : 'ies') + '</strong> — incl. ' + esc(alerts[0].shortTitle || alerts[0].title) + '</span>' +
+      '</div>' +
+      '<button type="button" class="link-btn alert-review-btn pressable" id="today-review-alerts">Review ' + alerts.length + '</button>' +
+    '</div>';
+  }
+
   // 1. Intent Shortcut Grid ("What are you looking for today?")
   const intents = [
-    { key: 'ui', title: 'Frontend & UI', sub: cntOf('UI & Browser') + ' tools', ico: 'catUi', tone: 'tone-ui', run: () => goExplore('all', 'UI & Browser', '') },
-    { key: 'mcp', title: 'MCP Servers', sub: cntOf('MCP') + ' ready tools', ico: 'catMcp', tone: 'tone-mcp', run: () => goExplore('all', 'MCP', '') },
+    { key: 'ui', title: 'Frontend & UI', sub: cntOfTag('#frontend-ui') + ' tagged items', ico: 'catUi', tone: 'tone-ui', run: () => goExplore('all', 'All', '', 'all', '#frontend-ui') },
+    { key: 'mcp', title: 'MCP Servers', sub: cntOfType('MCP Servers') + ' ready servers', ico: 'catMcp', tone: 'tone-mcp', run: () => goExplore('all', 'MCP Servers', '') },
     { key: 'model', title: 'Pick a Model', sub: 'Cost vs score', ico: 'catModel', tone: 'tone-models', run: () => switchTab('benchmarks') },
-    { key: 'skills', title: 'Agent Skills', sub: cntOf('Skills') + ' skill packs', ico: 'catSkill', tone: 'tone-skills', run: () => goExplore('all', 'Skills', '') },
-    { key: 'papers', title: 'New Papers', sub: cntOf('Papers & Evals') + ' papers & evals', ico: 'catPaper', tone: 'tone-papers', run: () => goExplore('all', 'Papers & Evals', '') },
+    { key: 'skills', title: 'Agent Skills', sub: cntOfType('Skills & Packs') + ' skill packs', ico: 'catSkill', tone: 'tone-skills', run: () => goExplore('all', 'Skills & Packs', '') },
+    { key: 'papers', title: 'New Papers', sub: cntOfType('Papers & Evals') + ' papers & evals', ico: 'catPaper', tone: 'tone-papers', run: () => goExplore('all', 'Papers & Evals', '') },
     { key: 'alerts', title: 'Security Check', sub: alerts.length + ' advisor' + (alerts.length === 1 ? 'y' : 'ies'), ico: 'alert', tone: 'tone-security', risk: alerts.length > 0, run: jumpToAlerts }
   ];
 
@@ -121,6 +144,8 @@ function renderToday() {
     if (fn) fn();
   }));
 
+  const ra = document.getElementById('today-review-alerts');
+  if (ra) ra.addEventListener('click', jumpToAlerts);
   const sa = document.getElementById('today-see-all');
   if (sa) sa.addEventListener('click', () => goExplore('all', 'All', ''));
   const of = document.getElementById('today-open-feed');

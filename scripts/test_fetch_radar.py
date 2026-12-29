@@ -432,6 +432,69 @@ class AuditAgentsTests(unittest.TestCase):
         self.assertEqual(rd._infer_kind({"title": "mcp/playwright", "channel": "Docker Hub MCP"}), "MCP")
         self.assertEqual(rd._infer_kind({"title": "3DGameAgentBench", "channel": "HF Daily Papers"}), "Papers")
 
+    def test_v8_hygiene_and_description_first_kind(self) -> None:
+        import render_dashboard as rd  # noqa: E402
+
+        # Stray variation selector U+FE0F and ZWJ U+200D stripped cleanly
+        self.assertEqual(rd._clean_summary("\ufe0f\u200d The BEST Web Scraping framework"), "The BEST Web Scraping framework")
+        # License-only repos excluded
+        self.assertFalse(fr._is_ai_dev_repo("the-shop/mitnc", "MIT + No Capture License (MITNC-1.1): permissive license", []))
+        self.assertTrue(rd.NOISE_REPO_RE.search("the-shop/mitnc MIT + No Capture License"))
+        # Description-first classification avoids Rising MCP channel pollution
+        self.assertEqual(
+            rd._infer_kind({"title": "google-gemini/gemini-cli", "desc": "An open-source AI agent in your terminal", "channel": "Rising MCP"}),
+            "Harnesses",
+        )
+        self.assertEqual(
+            rd._infer_kind({"title": "ruvnet/ruflo", "desc": "The original agent harness. Deploy intelligent multi-player swarms.", "channel": "Rising MCP"}),
+            "Harnesses",
+        )
+        self.assertEqual(
+            rd._infer_kind({"title": "D4Vinci/Scrapling", "desc": "The BEST Web Scraping framework", "channel": "Rising MCP"}),
+            "UI",
+        )
+        self.assertEqual(
+            rd._infer_kind({"title": "pbakaus/impeccable", "desc": "The design vocabulary for your coding agent.", "channel": "Rising Skills"}),
+            "Skills",
+        )
+        # Default origin is 'catalog' (not falsely 'curated' / Verified)
+        sample = [{"id": "disc-x", "title": "foo/bar", "metricLabel": "1,000 stars", "metricVal": 1000, "date": "2026-12-29"}]
+        rd.enrich_discovery_items(sample, ref_date="2026-12-29")
+        self.assertEqual(sample[0]["origin"], "catalog")
+
+    def test_2axis_taxonomy_and_patch_collapse_and_cleanup(self) -> None:
+        import render_dashboard as rd  # noqa: E402
+
+        self.assertEqual(rd._clean_summary("Offline speech to text Discussion | Link"), "Offline speech to text")
+        self.assertTrue(rd.OFF_TOPIC_RE.search("Dinghy Chat"))
+        self.assertTrue(rd.OFF_TOPIC_RE.search("weavon/weavon (Rust Pandoc)"))
+
+        # Papers always locked to Papers & Evals even when mentioning model/harness
+        t, tags = rd.classify_type_and_tags({"title": "Evo4D", "desc": "video generators", "channel": "arXiv Papers"})
+        self.assertEqual(t, "Papers & Evals")
+        self.assertIn("#diagrams-media", tags)
+        self.assertEqual(rd.classify_type_and_tags({"title": "The Harness", "channel": "arXiv Papers"})[0], "Papers & Evals")
+
+        # Agents vs MCP vs SDKs vs Skills vs Dev Tools
+        self.assertEqual(rd.classify_type_and_tags({"title": "saoudrizwan.claude-dev (Cline)", "channel": "Open VSX"})[0], "Agents & Harnesses")
+        self.assertEqual(rd.classify_type_and_tags({"title": "openclaw/openclaw", "channel": "GitHub 14d Breakout"})[0], "Agents & Harnesses")
+        self.assertEqual(rd.classify_type_and_tags({"title": "rmcp v3.17.0 & agent-client-protocol", "channel": "crates.io"})[0], "Protocols & SDKs")
+        self.assertEqual(rd.classify_type_and_tags({"title": "microsoft/playwright-cli", "channel": "AllAgentSkills"})[0], "Apps & Dev Tools")
+        self.assertIn("#frontend-ui", rd.classify_type_and_tags({"title": "microsoft/playwright-cli", "channel": "AllAgentSkills"})[1])
+        t_esp, tg_esp = rd.classify_type_and_tags({"title": "adamlipecz/esp32-firmware-engineer-skill", "channel": "skills.sh"})
+        self.assertEqual(t_esp, "Skills & Packs")
+        self.assertIn("#esp32", tg_esp)
+        self.assertEqual(rd.classify_type_and_tags({"title": "MCP Registry v1.8.42 Moderation", "category": "Skills & Discovery"})[0], "Protocols & SDKs")
+
+        # Collapse MCP Registry patch releases to newest
+        collapsed = rd.collapse_patch_releases([
+            {"id": "a", "title": "MCP Registry: v1.8.49"},
+            {"id": "b", "title": "MCP Registry: v1.8.52"},
+            {"id": "c", "title": "MCP Registry: v1.8.50"},
+            {"id": "d", "title": "Other Tool"},
+        ])
+        self.assertEqual([x["id"] for x in collapsed], ["b", "d"])
+
 
 if __name__ == "__main__":
     unittest.main()

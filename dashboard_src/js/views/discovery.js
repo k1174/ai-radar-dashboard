@@ -1,25 +1,46 @@
-/* View 2: Explore — Unified Categories, Guided Search + Highlights, and Desktop Split Preview Pane. */
+/* View 2: Explore — 2-Axis Taxonomy (8 Mutually-Exclusive Types + #Domain Tags), Quick Facets & Split Preview. */
 const KIND_ORDER = [
-  'Models', 'Harnesses', 'Skills', 'MCP', 'Protocols & SDKs',
-  'Papers & Evals', 'UI & Browser', 'Security', 'Hardware', 'Tools'
+  'Models & Inference', 'Agents & Harnesses', 'Skills & Packs', 'MCP Servers',
+  'Protocols & SDKs', 'Papers & Evals', 'Security', 'Apps & Dev Tools'
 ];
+const TAG_ORDER = ['#frontend-ui', '#esp32', '#security', '#memory-context', '#diagrams-media', '#reverse-eng'];
 
-function getExploreBasePool() {
-  return APP_STATE.explore.scope === 'curated'
-    ? RADAR_ITEMS.map(r => UNIFIED_MAP[r.id]).filter(Boolean)
-    : DISC_ITEMS.map(d => UNIFIED_MAP[d.id]).filter(Boolean);
+function getExploreBasePool(scopeOverride) {
+  const s = scopeOverride || APP_STATE.explore.scope;
+  if (s === 'curated') return VERIFIED_POOL;
+  if (s === 'live') return LIVE_POOL;
+  return ALL_UNIFIED;
 }
 
-function goExplore(scope, kind, query) {
-  APP_STATE.explore.scope = scope === 'curated' ? 'curated' : 'all';
+function writeExploreHash() {
+  if (APP_STATE.tab !== 'explore' || !history.replaceState) return;
+  const ex = APP_STATE.explore;
+  const params = new URLSearchParams();
+  if (ex.scope && ex.scope !== 'all') params.set('scope', ex.scope);
+  if (ex.kind && ex.kind !== 'All') params.set('kind', ex.kind);
+  if (ex.tag && ex.tag !== 'all') params.set('tag', ex.tag);
+  if (ex.facet && ex.facet !== 'all') params.set('facet', ex.facet);
+  if (ex.query.trim()) params.set('q', ex.query.trim());
+  if (ex.savedOnly) params.set('saved', '1');
+  if (ex.riskOnly) params.set('alerts', '1');
+  const qs = params.toString();
+  const next = '#explore' + (qs ? '?' + qs : '');
+  try { history.replaceState(null, '', next); } catch (_e) { /* sandboxed iframe / file:// */ }
+}
+
+function goExplore(scope, kind, query, facet, tag) {
+  APP_STATE.explore.scope = ['all', 'curated', 'live'].includes(scope) ? scope : 'all';
   APP_STATE.explore.kind = kind || 'All';
+  APP_STATE.explore.tag = tag || 'all';
   APP_STATE.explore.query = query || '';
+  APP_STATE.explore.facet = facet || 'all';
   APP_STATE.explore.riskOnly = kind === 'Security';
   APP_STATE.explore.savedOnly = false;
   APP_STATE.explore.limit = 40;
   saveState();
   syncExploreControls();
   switchTab('explore');
+  writeExploreHash();
 }
 
 function initExploreControls() {
@@ -31,8 +52,16 @@ function initExploreControls() {
   document.querySelectorAll('[data-sq]').forEach(btn => {
     btn.addEventListener('click', () => {
       const val = btn.dataset.sq || '';
-      APP_STATE.explore.query = APP_STATE.explore.query.toLowerCase() === val.toLowerCase() ? '' : val;
+      const same = APP_STATE.explore.query.trim().toLowerCase() === val.toLowerCase();
+      APP_STATE.explore.query = same ? '' : val;
+      if (!same && val) {
+        const curHits = getExploreBasePool().filter(it => itemSearchHay(it).indexOf(val.toLowerCase()) >= 0).length;
+        if (curHits === 0) APP_STATE.explore.scope = 'all';
+        APP_STATE.explore.kind = 'All';
+        APP_STATE.explore.riskOnly = false;
+      }
       APP_STATE.explore.limit = 40;
+      saveState();
       syncExploreControls();
       renderExplore();
     });
@@ -76,11 +105,17 @@ function initExploreControls() {
 
 function syncExploreControls() {
   const ex = APP_STATE.explore;
-  const isCurated = ex.scope === 'curated';
+  const showMapBtn = ex.scope !== 'live';
   document.getElementById('explore-search').value = ex.query;
+  document.getElementById('scope-all').textContent = 'All ' + ALL_UNIFIED.length;
+  document.getElementById('scope-curated').textContent = 'Verified ' + VERIFIED_POOL.length;
+  document.getElementById('scope-live').textContent = 'Live ' + LIVE_POOL.length;
   document.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('active', b.dataset.scope === ex.scope));
   document.querySelectorAll('[data-sq]').forEach(b => {
-    b.classList.toggle('active', !!ex.query.trim() && ex.query.trim().toLowerCase() === (b.dataset.sq || '').toLowerCase());
+    const q = (b.dataset.sq || '').toLowerCase();
+    const cnt = ALL_UNIFIED.filter(it => itemSearchHay(it).indexOf(q) >= 0).length;
+    b.innerHTML = esc(q) + '<span class="chip-count tabular">' + cnt + '</span>';
+    b.classList.toggle('active', !!ex.query.trim() && ex.query.trim().toLowerCase() === q);
   });
 
   const gBtn = document.getElementById('exp-group-btn');
@@ -93,7 +128,7 @@ function syncExploreControls() {
   sBtn.setAttribute('aria-pressed', ex.savedOnly ? 'true' : 'false');
 
   const mBtn = document.getElementById('exp-radar-map-btn');
-  mBtn.classList.toggle('hidden', !isCurated);
+  mBtn.classList.toggle('hidden', !showMapBtn);
   mBtn.classList.toggle('active', ex.showRadarMap);
   mBtn.setAttribute('aria-pressed', ex.showRadarMap ? 'true' : 'false');
 
@@ -103,11 +138,61 @@ function syncExploreControls() {
 function resetExploreFilters() {
   APP_STATE.explore.query = '';
   APP_STATE.explore.kind = 'All';
+  APP_STATE.explore.tag = 'all';
+  APP_STATE.explore.facet = 'all';
   APP_STATE.explore.savedOnly = false;
   APP_STATE.explore.riskOnly = false;
   APP_STATE.explore.limit = 40;
   syncExploreControls();
   renderExplore();
+}
+
+function renderTagChips(pool) {
+  const host = document.getElementById('explore-tag-chips');
+  if (!host) return;
+  const counts = {};
+  pool.forEach(it => {
+    (it.tags || []).forEach(tg => { counts[tg] = (counts[tg] || 0) + 1; });
+  });
+  const ordered = TAG_ORDER.filter(t => counts[t]);
+  if (APP_STATE.explore.tag !== 'all' && !counts[APP_STATE.explore.tag]) {
+    APP_STATE.explore.tag = 'all';
+  }
+  host.innerHTML = '<span class="suggest-lbl">Tag:</span>' + ordered.map(tg => {
+    const active = APP_STATE.explore.tag === tg;
+    return '<button type="button" class="tag-chip pressable' + (active ? ' active' : '') + '" data-tag="' + esc(tg) + '">' +
+      esc(tg) + '<span class="chip-count tabular">' + counts[tg] + '</span></button>';
+  }).join('');
+  host.querySelectorAll('.tag-chip').forEach(btn => btn.addEventListener('click', () => {
+    const t = btn.dataset.tag;
+    APP_STATE.explore.tag = APP_STATE.explore.tag === t ? 'all' : t;
+    APP_STATE.explore.limit = 40;
+    renderExplore();
+  }));
+}
+
+function renderFacetChips(pool) {
+  const host = document.getElementById('explore-facet-chips');
+  if (!host) return;
+  const defs = [
+    { key: 'all', label: 'Any', cnt: pool.length },
+    { key: 'cmd', label: 'Installable', cnt: pool.filter(it => matchesFacet(it, 'cmd')).length },
+    { key: '7d', label: 'Last 7d', cnt: pool.filter(it => matchesFacet(it, '7d')).length },
+    { key: 'safe', label: 'Vetted / Sandbox', cnt: pool.filter(it => matchesFacet(it, 'safe')).length }
+  ];
+  if (APP_STATE.explore.facet !== 'all' && !defs.some(d => d.key === APP_STATE.explore.facet && d.cnt > 0)) {
+    APP_STATE.explore.facet = 'all';
+  }
+  host.innerHTML = defs.map(d =>
+    '<button type="button" class="facet-chip pressable' + (APP_STATE.explore.facet === d.key ? ' active' : '') + '" data-facet="' + d.key + '">' +
+      esc(d.label) + '<span class="chip-count tabular">' + d.cnt + '</span></button>'
+  ).join('');
+  host.querySelectorAll('.facet-chip').forEach(btn => btn.addEventListener('click', () => {
+    const f = btn.dataset.facet;
+    APP_STATE.explore.facet = (f !== 'all' && APP_STATE.explore.facet === f) ? 'all' : f;
+    APP_STATE.explore.limit = 40;
+    renderExplore();
+  }));
 }
 
 function sortCategories(cats) {
@@ -151,17 +236,16 @@ function filterExploreItems(pool) {
   const q = ex.query.trim().toLowerCase();
 
   const list = pool.filter(it => {
-    const k = it.topicKind || 'Tools';
+    const k = it.topicKind || 'Apps & Dev Tools';
+    if (!matchesFacet(it, ex.facet)) return false;
     if (ex.kind !== 'All' && k !== ex.kind) return false;
+    if (ex.tag !== 'all' && !(it.tags || []).includes(ex.tag)) return false;
     if (ex.riskOnly && it.riskLevel !== 'alert' && k !== 'Security') return false;
     if (ex.savedOnly) {
       const st = getItemStatus(it.id);
       if (!st || st === 'skip') return false;
     }
-    if (q) {
-      const hay = (it.title + ' ' + it.owner + ' ' + it.desc + ' ' + it.source + ' ' + k + ' ' + (it.rawCategory || '') + ' ' + (it.installCmd || '')).toLowerCase();
-      if (hay.indexOf(q) < 0) return false;
-    }
+    if (q && itemSearchHay(it).indexOf(q) < 0) return false;
     return true;
   });
 
@@ -211,7 +295,7 @@ function renderPreviewPane(item) {
   ];
   if (item.velocityPerDay > 0) kvs.push({ lbl: 'Velocity', val: formatCompactVel(item.velocityPerDay) });
   if (item.rawCategory && item.rawCategory !== item.topicKind) kvs.push({ lbl: 'Sub-topic', val: item.rawCategory });
-  html += '<div class="detail-kv">' + kvs.map(kv => '<div class="kv-box"><div class="kv-lbl">' + esc(kv.lbl) + '</div><div class="kv-val">' + esc(kv.val) + '</div></div>').join('') + '</div>';
+  html += '<div class="detail-kv">' + kvs.map(kv => '<div class="kv-box"><div class="kv-lbl">' + esc(kv.lbl) + '</div><div class="kv-val">' + esc(kv.val).replace(/\//g, '/<wbr>') + '</div></div>').join('') + '</div>';
 
   if (item.installCmd) {
     html += '<div class="cmd-block"><code>' + esc(item.installCmd) + '</code>' +
@@ -222,13 +306,26 @@ function renderPreviewPane(item) {
       '<div>Inspect <code>SKILL.md</code> and run <code>discover_tools.py --scan &lt;path&gt;</code> before installing.</div></div>';
   }
 
+  const tgs = Array.isArray(item.tags) ? item.tags : [];
+  if (tgs.length) {
+    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + tgs.map(tg => '<span class="domain-tag">' + esc(tg) + '</span>').join('') + '</div>';
+  }
+  const related = getRelatedItems(item, 3);
+  if (related.length) {
+    html += '<div class="preview-related"><span class="preview-related-lbl">Related:</span>' +
+      related.map(rel => '<button type="button" class="suggest-chip pressable pv-rel-btn" data-rel-id="' + esc(rel.id) + '">' + esc(rel.shortTitle || rel.title) + '</button>').join('') +
+    '</div>';
+  }
+
+  const hostDomain = domainOf(item.url);
+  const openLabel = hostDomain ? 'Open ' + hostDomain : 'Open source';
   html += '<div class="preview-actions">' +
     '<div class="status-group" role="group" aria-label="Triage status">' +
       ['saved', 'trial', 'adopt'].map(s => '<button type="button" class="status-btn pressable pv-status' + (curStatus === s ? ' active' : '') + '" data-st="' + s + '">' + s.charAt(0).toUpperCase() + s.slice(1) + '</button>').join('') +
     '</div>' +
     '<div style="display:flex;gap:6px;align-items:center;">' +
       '<button type="button" class="btn btn-sm pressable' + (inCmp ? ' btn-active' : '') + '" id="pv-cmp-btn">' + (inCmp ? 'Comparing' : 'Compare') + '</button>' +
-      (item.url !== '#' ? '<a href="' + esc(item.url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary pressable">Open ' + icon('ext') + '</a>' : '') +
+      (item.url !== '#' ? '<a href="' + esc(item.url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary pressable">' + esc(openLabel) + ' ' + icon('ext') + '</a>' : '') +
     '</div>' +
   '</div>';
 
@@ -239,6 +336,14 @@ function renderPreviewPane(item) {
   pane.querySelectorAll('.pv-status').forEach(b => b.addEventListener('click', () => {
     setItemStatus(item.id, b.dataset.st);
     renderExplore();
+  }));
+  pane.querySelectorAll('.pv-rel-btn').forEach(b => b.addEventListener('click', () => {
+    const rid = b.dataset.relId;
+    const rel = getUnifiedById(rid);
+    if (!rel) return;
+    APP_STATE.explore.selectedId = rid;
+    document.querySelectorAll('#explore-list-host .feed-row').forEach(r => r.classList.toggle('selected', r.dataset.id === rid));
+    renderPreviewPane(rel);
   }));
   const cm = document.getElementById('pv-cmp-btn');
   if (cm) cm.addEventListener('click', () => {
@@ -259,13 +364,17 @@ function stepExploreSelection(delta) {
 function renderExplore() {
   syncExploreControls();
   const ex = APP_STATE.explore;
-  const pool = getExploreBasePool();
-  renderKindChips(pool);
+  const basePool = getExploreBasePool();
+  renderFacetChips(basePool);
+  const facetPool = basePool.filter(it => matchesFacet(it, ex.facet));
+  renderKindChips(facetPool);
+  const tagPool = ex.kind === 'All' ? facetPool : facetPool.filter(it => it.topicKind === ex.kind);
+  renderTagChips(tagPool);
 
-  const hasFilter = ex.kind !== 'All' || ex.savedOnly || ex.riskOnly || !!ex.query.trim();
+  const hasFilter = ex.kind !== 'All' || ex.tag !== 'all' || ex.facet !== 'all' || ex.savedOnly || ex.riskOnly || !!ex.query.trim();
   document.getElementById('explore-clear-quick').classList.toggle('hidden', !hasFilter);
 
-  const all = filterExploreItems(pool);
+  const all = filterExploreItems(basePool);
   const visible = all.slice(0, ex.limit);
   const ctxIds = all.map(i => i.id);
   APP_STATE.drawerContextIds = ctxIds;
@@ -276,12 +385,14 @@ function renderExplore() {
   const selectedItem = all.find(i => i.id === ex.selectedId) || null;
 
   const mapWrap = document.getElementById('radar-map-wrap');
-  const showMap = ex.scope === 'curated' && ex.showRadarMap;
+  const showMap = ex.scope !== 'live' && ex.showRadarMap;
   mapWrap.classList.toggle('hidden', !showMap);
-  if (showMap) renderRadarSvgOnly(all.map(u => u.raw));
+  if (showMap) renderRadarSvgOnly(all.filter(u => u.kind === 'radar').map(u => u.raw));
 
+  const scopeLbl = ex.scope === 'curated' ? 'Verified' : (ex.scope === 'live' ? 'Live' : 'All');
   document.getElementById('explore-status').textContent =
-    (ex.query.trim() ? all.length + ' match' + (all.length === 1 ? '' : 'es') : (ex.scope === 'curated' ? 'Verified' : 'All') + ' · ' + visible.length + ' of ' + all.length);
+    (ex.riskOnly ? 'Security Advisories · ' + all.length : (ex.query.trim() ? all.length + ' match' + (all.length === 1 ? '' : 'es') : scopeLbl + ' · ' + visible.length + ' of ' + all.length));
+  writeExploreHash();
 
   const host = document.getElementById('explore-list-host');
   const moreWrap = document.getElementById('explore-more-wrap');
@@ -296,22 +407,27 @@ function renderExplore() {
     return;
   }
 
-  const useGroups = ex.grouped && ex.kind === 'All' && !qStr;
+  const useGroups = ex.grouped && ex.kind === 'All' && ex.tag === 'all' && !qStr;
   if (useGroups) {
     const groups = {};
     visible.forEach(it => {
       const k = it.topicKind || 'Tools';
       (groups[k] = groups[k] || []).push(it);
     });
+    const countsByKind = {};
+    all.forEach(it => { const k = it.topicKind || 'Tools'; countsByKind[k] = (countsByKind[k] || 0) + 1; });
     const gKeys = sortCategories(Object.keys(groups));
-    host.innerHTML = gKeys.map(k =>
-      '<div class="group-block">' +
-        '<div class="group-head"><span>' + esc(k) + '</span><span class="tabular">' + groups[k].length + '</span></div>' +
+    host.innerHTML = gKeys.map(k => {
+      const shownN = groups[k].length;
+      const totN = countsByKind[k] || shownN;
+      const cntTxt = shownN < totN ? shownN + ' of ' + totN : String(shownN);
+      return '<div class="group-block">' +
+        '<div class="group-head"><span>' + esc(k) + '</span><span class="tabular">' + cntTxt + '</span></div>' +
         '<div class="feed-list">' +
           groups[k].map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save', inGroup: true, query: qStr, selected: it.id === ex.selectedId })).join('') +
         '</div>' +
-      '</div>'
-    ).join('');
+      '</div>';
+    }).join('');
   } else {
     host.innerHTML = '<div class="feed-list">' +
       visible.map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save', inGroup: ex.kind !== 'All', query: qStr, selected: it.id === ex.selectedId })).join('') +
