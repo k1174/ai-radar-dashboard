@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-18",
+  "checked_at": "2026-12-18T12:55:42Z",
+  "profile": "core,stack",
+  "total_sources": 32,
+  "new_count": 10,
+  "error_count": 0,
+  "radar_ids": [
+    "gemini-helium",
+    "terminal-bench-41",
+    "inspect-ai-03298",
+    "ollama-glm54",
+    "esp-idf-557",
+    "playwright-1661",
+    "chrome-devtools-mcp-117",
+    "context7-4919"
+  ],
+  "ring_overrides": {
+    "context7-4919": "Trial",
+    "gemini-helium": "Trial"
+  },
+  "workspace_tokens": 1753,
+  "workspace_findings": 5,
+  "notes": "Baseline snapshot across core, local-models, sdks, evals, and stack feeds."
+}

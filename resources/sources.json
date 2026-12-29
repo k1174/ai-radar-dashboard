@@ -1,0 +1,418 @@
+{
+  "version": 3,
+  "description": "Primary release feeds, changelogs, and tool repos for tracking AI agent harnesses, MCP tooling, skills, models, local runtimes, SDKs, and evals.",
+  "sources": [
+    {
+      "id": "claude-code-releases",
+      "name": "Anthropic Claude Code Releases",
+      "profile": "core",
+      "category": "harnesses",
+      "type": "atom",
+      "url": "https://github.com/anthropics/claude-code/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|nightly|canary)"],
+      "focus": "Terminal harness, hooks, permissions, subagents, prompt/context engineering"
+    },
+    {
+      "id": "openai-codex-releases",
+      "name": "OpenAI Codex CLI Releases",
+      "profile": "core",
+      "category": "harnesses",
+      "type": "atom",
+      "url": "https://github.com/openai/codex/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|nightly|canary|rc\\.)"],
+      "focus": "Rust harness, sandboxing, worktrees, AGENTS.md, cloud/CLI tooling"
+    },
+    {
+      "id": "antigravity-cli-releases",
+      "name": "Google Antigravity CLI Releases",
+      "profile": "core",
+      "category": "harnesses",
+      "type": "atom",
+      "url": "https://github.com/google-antigravity/antigravity-cli/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|nightly|canary)"],
+      "focus": "Antigravity CLI updates, workflows, automations, tool integrations"
+    },
+    {
+      "id": "antigravity-changelog",
+      "name": "Google Antigravity Docs Changelog",
+      "profile": "core",
+      "category": "harnesses",
+      "type": "antigravity_changelog",
+      "url": "https://antigravity.google/docs/changelog",
+      "focus": "Antigravity IDE, agent modes, plugins, skills, and harness features"
+    },
+    {
+      "id": "gemini-cli-releases",
+      "name": "Google Gemini CLI Releases",
+      "profile": "core",
+      "category": "harnesses",
+      "type": "atom",
+      "url": "https://github.com/google-gemini/gemini-cli/releases.atom",
+      "exclude_title_patterns": ["(?i)(nightly|alpha|canary)"],
+      "focus": "Open-source Gemini CLI tool loops, MCP handling, sandboxing"
+    },
+    {
+      "id": "opencode-releases",
+      "name": "OpenCode Releases",
+      "profile": "core",
+      "category": "harnesses",
+      "type": "atom",
+      "url": "https://github.com/anomalyco/opencode/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|nightly|canary)"],
+      "focus": "Model-agnostic client/server harness, local model routing, TUI/plugin patterns"
+    },
+    {
+      "id": "cline-releases",
+      "name": "Cline Releases",
+      "profile": "core",
+      "category": "harnesses",
+      "type": "atom",
+      "url": "https://github.com/cline/cline/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|nightly|canary)"],
+      "focus": "IDE agent approvals, MCP integration, context/checkpoint UX"
+    },
+    {
+      "id": "mcp-spec-releases",
+      "name": "Model Context Protocol Spec Releases",
+      "profile": "core",
+      "category": "standards_tools",
+      "type": "atom",
+      "url": "https://github.com/modelcontextprotocol/modelcontextprotocol/releases.atom",
+      "focus": "MCP protocol primitives, lazy tool loading, auth, sampling, resources"
+    },
+    {
+      "id": "mcp-servers-releases",
+      "name": "MCP Reference Servers Releases",
+      "profile": "core",
+      "category": "standards_tools",
+      "type": "atom",
+      "url": "https://github.com/modelcontextprotocol/servers/releases.atom",
+      "focus": "New official MCP servers and reference tool implementations"
+    },
+    {
+      "id": "mcp-registry-releases",
+      "name": "MCP Registry Releases",
+      "profile": "core",
+      "category": "standards_tools",
+      "type": "atom",
+      "url": "https://github.com/modelcontextprotocol/registry/releases.atom",
+      "focus": "MCP server discovery and distribution ecosystem"
+    },
+    {
+      "id": "context7-releases",
+      "name": "Context7 MCP Releases",
+      "profile": "core",
+      "category": "standards_tools",
+      "type": "atom",
+      "url": "https://github.com/upstash/context7/releases.atom",
+      "focus": "Live version-accurate documentation lookup MCP"
+    },
+    {
+      "id": "serena-releases",
+      "name": "Serena AST MCP Releases",
+      "profile": "core",
+      "category": "standards_tools",
+      "type": "atom",
+      "url": "https://github.com/oraios/serena/releases.atom",
+      "focus": "Tree-sitter/LSP symbol-level code exploration and refactoring MCP"
+    },
+    {
+      "id": "anthropic-skills-commits",
+      "name": "Anthropic Skills Repo Updates",
+      "profile": "core",
+      "category": "standards_tools",
+      "type": "atom",
+      "url": "https://github.com/anthropics/skills/commits/main.atom",
+      "focus": "New SKILL.md patterns, official skill structure and tooling"
+    },
+    {
+      "id": "agentskills-commits",
+      "name": "AgentSkills Standard Repo Updates",
+      "profile": "core",
+      "category": "standards_tools",
+      "type": "atom",
+      "url": "https://github.com/agentskills/agentskills/commits/main.atom",
+      "focus": "Cross-harness SKILL.md specification updates"
+    },
+    {
+      "id": "anthropic-news",
+      "name": "Anthropic News & Updates",
+      "profile": "core",
+      "category": "labs",
+      "type": "html_links",
+      "url": "https://www.anthropic.com/news",
+      "link_regex": "^/news/[a-z0-9-]+$",
+      "exclude_url_patterns": ["/news/announcements$", "/news/policy$", "/news/research$"],
+      "focus": "Claude models, Claude Code, Managed Agents, and engineering updates"
+    },
+    {
+      "id": "openai-news",
+      "name": "OpenAI News Feed",
+      "profile": "core",
+      "category": "labs",
+      "type": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "exclude_url_patterns": ["/business/customer-stories/"],
+      "include_keywords": ["gpt", "codex", "agent", "model", "api", "reasoning", "sdk", "eval", "developer", "coding", "tool"],
+      "focus": "Frontier model drops, tool-use capabilities, agent platform releases"
+    },
+    {
+      "id": "deepmind-blog",
+      "name": "Google DeepMind Blog",
+      "profile": "core",
+      "category": "labs",
+      "type": "rss",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "include_keywords": ["gemini", "gemma", "agent", "model", "coding", "reasoning", "live", "api", "cyber", "tool"],
+      "focus": "Gemini model updates, reasoning, multimodality, agent research"
+    },
+    {
+      "id": "google-developers-blog",
+      "name": "Google Developers Blog",
+      "profile": "core",
+      "category": "labs",
+      "type": "rss",
+      "url": "https://blog.google/technology/developers/rss/",
+      "include_keywords": ["gemini", "gemma", "agent", "antigravity", "api", "sdk", "cli", "coding", "model", "mcp", "tool"],
+      "focus": "Developer SDKs, Gemini API features, agent tooling"
+    },
+    {
+      "id": "ollama-releases",
+      "name": "Ollama Releases",
+      "profile": "local-models",
+      "category": "local_models",
+      "type": "atom",
+      "url": "https://github.com/ollama/ollama/releases.atom",
+      "exclude_title_patterns": ["(?i)(-rc\\d*$)"],
+      "focus": "Local LLM runtime, tool calling, context/KV cache, new open-weight model support"
+    },
+    {
+      "id": "llama-cpp-releases",
+      "name": "llama.cpp Releases",
+      "profile": "local-models",
+      "category": "local_models",
+      "type": "atom",
+      "url": "https://github.com/ggml-org/llama.cpp/releases.atom",
+      "focus": "GGUF quantization, speculative decoding, local inference speedups"
+    },
+    {
+      "id": "vllm-releases",
+      "name": "vLLM Releases",
+      "profile": "local-models",
+      "category": "local_models",
+      "type": "atom",
+      "url": "https://github.com/vllm-project/vllm/releases.atom",
+      "exclude_title_patterns": ["(?i)(rc\\d*$|alpha|dev)"],
+      "focus": "High-throughput local/self-hosted model serving and structured tool output"
+    },
+    {
+      "id": "huggingface-blog",
+      "name": "Hugging Face Blog",
+      "profile": "local-models",
+      "category": "local_models",
+      "type": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "include_keywords": ["qwen", "deepseek", "gemma", "mistral", "coding", "agent", "mcp", "tool", "gguf", "local", "quantization", "smollm", "eval"],
+      "focus": "Open-weight coding/tool-calling releases and local quantization workflows"
+    },
+    {
+      "id": "mcp-python-sdk-releases",
+      "name": "MCP Python SDK Releases",
+      "profile": "sdks",
+      "category": "sdks",
+      "type": "atom",
+      "url": "https://github.com/modelcontextprotocol/python-sdk/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|rc\\d*$)"],
+      "focus": "Python MCP server/client SDK improvements and transport updates"
+    },
+    {
+      "id": "mcp-typescript-sdk-releases",
+      "name": "MCP TypeScript SDK Releases",
+      "profile": "sdks",
+      "category": "sdks",
+      "type": "atom",
+      "url": "https://github.com/modelcontextprotocol/typescript-sdk/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|rc\\d*$)"],
+      "focus": "TypeScript MCP server/client SDK improvements and auth/transport features"
+    },
+    {
+      "id": "openai-agents-sdk-releases",
+      "name": "OpenAI Agents Python SDK Releases",
+      "profile": "sdks",
+      "category": "sdks",
+      "type": "atom",
+      "url": "https://github.com/openai/openai-agents-python/releases.atom",
+      "focus": "Handoffs, guardrails, tracing, and MCP client patterns"
+    },
+    {
+      "id": "pydantic-ai-releases",
+      "name": "PydanticAI Releases",
+      "profile": "sdks",
+      "category": "sdks",
+      "type": "atom",
+      "url": "https://github.com/pydantic/pydantic-ai/releases.atom",
+      "focus": "Typed agent loops, structured outputs, evals, and MCP client integrations"
+    },
+    {
+      "id": "aider-releases",
+      "name": "Aider Releases & Polyglot Patterns",
+      "profile": "evals",
+      "category": "evals",
+      "type": "atom",
+      "url": "https://github.com/Aider-AI/aider/releases.atom",
+      "focus": "Repo-map context patterns and polyglot coding benchmark updates"
+    },
+    {
+      "id": "swe-bench-commits",
+      "name": "SWE-bench Updates",
+      "profile": "evals",
+      "category": "evals",
+      "type": "atom",
+      "url": "https://github.com/SWE-bench/SWE-bench/commits/main.atom",
+      "focus": "Agent coding benchmark updates and evaluation harness changes"
+    },
+    {
+      "id": "inspect-ai-releases",
+      "name": "Inspect AI Eval Framework Releases",
+      "profile": "evals",
+      "category": "evals",
+      "type": "atom",
+      "url": "https://github.com/UKGovernmentBEIS/inspect_ai/releases.atom",
+      "focus": "Agent sandboxing, tool-use scoring, and automated eval tooling"
+    },
+    {
+      "id": "arxiv-agent-harnesses",
+      "name": "arXiv Agent Harness & Skills Papers",
+      "profile": "papers",
+      "category": "papers",
+      "type": "atom",
+      "url": "https://export.arxiv.org/api/query?search_query=all%3A%22agent+skills%22+OR+all%3A%22agent+harness%22+OR+all%3A%22coding+agent%22&sortBy=submittedDate&sortOrder=descending&max_results=6",
+      "focus": "Early research on agent harnesses, self-evolving skills, and evaluations before tools hit GitHub"
+    },
+    {
+      "id": "hf-daily-papers",
+      "name": "Hugging Face Daily Papers",
+      "profile": "papers",
+      "category": "papers",
+      "type": "hf_papers_json",
+      "url": "https://huggingface.co/api/daily_papers",
+      "include_keywords": ["agent", "coding", "harness", "skill", "mcp", "tool", "benchmark", "eval", "reasoning", "memory"],
+      "focus": "Community-upvoted daily AI papers with code repos"
+    },
+    {
+      "id": "openrouter-models",
+      "name": "OpenRouter Live Model Catalog",
+      "profile": "models-api",
+      "category": "models_api",
+      "type": "openrouter_json",
+      "url": "https://openrouter.ai/api/v1/models",
+      "focus": "Cross-lab model drops, context limits, tool support, and pricing per Mtok"
+    },
+    {
+      "id": "a2a-releases",
+      "name": "A2A (Agent-to-Agent) Protocol Releases",
+      "profile": "protocols",
+      "category": "protocols",
+      "type": "atom",
+      "url": "https://github.com/a2aproject/A2A/releases.atom",
+      "focus": "Agent Cards, cross-framework delegation, and Linux Foundation AAIF spec"
+    },
+    {
+      "id": "ag-ui-releases",
+      "name": "AG-UI Protocol Releases",
+      "profile": "protocols",
+      "category": "protocols",
+      "type": "atom",
+      "url": "https://github.com/ag-ui-protocol/ag-ui/releases.atom",
+      "focus": "Bi-directional agent-to-frontend event streaming protocol"
+    },
+    {
+      "id": "mcp-apps-releases",
+      "name": "MCP Apps (ext-apps) Releases",
+      "profile": "protocols",
+      "category": "protocols",
+      "type": "atom",
+      "url": "https://github.com/modelcontextprotocol/ext-apps/releases.atom",
+      "focus": "Interactive ui:// apps over MCP (SEP-1865)"
+    },
+    {
+      "id": "browser-use-releases",
+      "name": "Browser Use Releases",
+      "profile": "infra",
+      "category": "infra",
+      "type": "atom",
+      "url": "https://github.com/browser-use/browser-use/releases.atom",
+      "focus": "Python agentic browser automation"
+    },
+    {
+      "id": "stagehand-releases",
+      "name": "Stagehand Releases",
+      "profile": "infra",
+      "category": "infra",
+      "type": "atom",
+      "url": "https://github.com/browserbase/stagehand/releases.atom",
+      "focus": "TypeScript Playwright + AI act/extract/observe & CUA caching"
+    },
+    {
+      "id": "mastra-releases",
+      "name": "Mastra Releases",
+      "profile": "infra",
+      "category": "infra",
+      "type": "atom",
+      "url": "https://github.com/mastra-ai/mastra/releases.atom",
+      "exclude_title_patterns": ["(?i)(alpha|canary|next)"],
+      "focus": "TypeScript agent orchestration, workflows, memory, and evals"
+    },
+    {
+      "id": "mem0-releases",
+      "name": "Mem0 Releases",
+      "profile": "infra",
+      "category": "infra",
+      "type": "atom",
+      "url": "https://github.com/mem0ai/mem0/releases.atom",
+      "focus": "Persistent memory layer for AI agents"
+    },
+    {
+      "id": "e2b-releases",
+      "name": "E2B Sandbox Releases",
+      "profile": "infra",
+      "category": "infra",
+      "type": "atom",
+      "url": "https://github.com/e2b-dev/e2b/releases.atom",
+      "focus": "Micro-VM code execution sandboxes for untrusted agents/skills"
+    },
+    {
+      "id": "promptfoo-releases",
+      "name": "Promptfoo Security & Eval Releases",
+      "profile": "infra",
+      "category": "infra",
+      "type": "atom",
+      "url": "https://github.com/promptfoo/promptfoo/releases.atom",
+      "focus": "CI/CD red-teaming, prompt-injection tests, and MCP proxy guardrails"
+    },
+    {
+      "id": "lobsters-ai",
+      "name": "Lobste.rs AI Tag",
+      "profile": "community",
+      "category": "community",
+      "type": "rss",
+      "url": "https://lobste.rs/t/ai.rss",
+      "focus": "Low-noise technical systems & AI engineering discussions"
+    },
+    {
+      "id": "simonwillison-ai",
+      "name": "Simon Willison Weblog (AI Filtered)",
+      "profile": "community",
+      "category": "community",
+      "type": "atom",
+      "url": "https://simonwillison.net/atom/everything/",
+      "include_keywords": ["agent", "claude", "codex", "gemini", "mcp", "skill", "llm", "harness", "local", "eval", "prompt"],
+      "focus": "Hands-on CLI agent, local LLM, and prompt-injection engineering notes"
+    }
+  ],
+  "secondary_web_queries": [
+    "Anthropic engineering blog Claude Code agent harness skills 2026",
+    "new open-source MCP servers developer tools coding agents 2026",
+    "Terminal-Bench SWE-bench LiveCodeBench coding agent leaderboard 2026"
+  ]
+}

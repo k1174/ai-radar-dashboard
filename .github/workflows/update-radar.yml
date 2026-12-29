@@ -1,0 +1,74 @@
+name: Update AI Radar Dashboard
+
+on:
+  schedule:
+    # Bi-weekly: 1st and 15th of every month at 06:00 UTC
+    - cron: "0 6 1,15 * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "resources/**"
+      - ".github/workflows/update-radar.yml"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch latest radar delta (scheduled or manual runs)
+        if: github.event_name != 'push'
+        run: |
+          python scripts/fetch_radar.py --profile core,protocols,infra,models-api,papers,community --discover-new --snapshot --mark-seen
+
+      - name: Render portable index.html
+        run: |
+          python scripts/render_dashboard.py --out index.html
+
+      - name: Commit updated state and dashboard
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/ index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bi-weekly AI radar refresh ($(date -u +%Y-%m-%d))"
+            git push
+          fi
+
+      - name: Package static Pages site
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
