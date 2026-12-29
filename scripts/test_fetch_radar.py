@@ -495,6 +495,57 @@ class AuditAgentsTests(unittest.TestCase):
         ])
         self.assertEqual([x["id"] for x in collapsed], ["b", "d"])
 
+        # Regression: never strip significant trailing zeros from rounded integers
+        self.assertEqual(rd._format_compact(360_401), "360k")
+        self.assertEqual(rd._format_compact(539_743), "540k")
+        self.assertEqual(rd._format_compact(10_000_000), "10M")
+        self.assertEqual(rd._format_compact(7_500), "7.5k")
+        self.assertEqual(rd._format_compact(7_000), "7k")
+
+    def test_query_free_trending_meta_index_and_sitemap_parsers(self) -> None:
+        import render_dashboard as rd  # noqa: E402
+
+        tr_html = """
+        <article class="Box-row">
+          <h2><a href="/0x0funky/agent-sprite-forge">0x0funky / agent-sprite-forge</a></h2>
+          <p class="col-9">AI sprite generator skill for pixel art agents</p>
+          <a href="/0x0funky/agent-sprite-forge/stargazers">1,240</a>
+          <span>310 stars today</span>
+        </article>
+        <article class="Box-row">
+          <h2><a href="/chef/pasta-recipes">chef / pasta-recipes</a></h2>
+          <p class="col-9">Traditional Italian cooking notes</p>
+          <a href="/chef/pasta-recipes/stargazers">900</a>
+          <span>50 stars today</span>
+        </article>
+        """
+        tr_out = fr.parse_github_trending(tr_html, since_label="daily", limit=10)
+        self.assertEqual(len(tr_out), 1)
+        self.assertEqual(tr_out[0]["title"], "0x0funky/agent-sprite-forge (1,240 stars, 310/day)")
+        self.assertEqual(rd._map_snapshot_item(tr_out[0], "2026-12-29")[:2], ("Packages & Code", "GitHub Trending"))
+
+        md = """
+        - [Anatomy](https://github.com/wheresryan22/anatomy)
+        - [Self](https://github.com/VoltAgent/awesome-agent-skills)
+        - [Topics](https://github.com/topics/ai)
+        - [Dup](https://github.com/wheresryan22/anatomy.git)
+        """
+        meta_out = fr.parse_meta_index_links(md, "VoltAgent/awesome-agent-skills")
+        self.assertEqual([x["title"] for x in meta_out], ["wheresryan22/anatomy"])
+        self.assertEqual(rd._map_snapshot_item(meta_out[0], "2026-12-29")[:2], ("Skill Registries", "Meta-Index Graph"))
+
+        sm_xml = """
+        <urlset>
+          <url><loc>https://www.skills.sh/org/repo/skill-a</loc></url>
+          <url><loc>https://www.skills.sh/org/repo/skill-b</loc></url>
+          <url><loc>https://www.skills.sh/other/pack/one</loc></url>
+        </urlset>
+        """
+        sm_out = fr.parse_skills_sh_sitemap(sm_xml)
+        self.assertEqual(len(sm_out), 2)
+        self.assertEqual(sm_out[0]["item_id"], "ssmap::org/repo")
+        self.assertEqual(rd._map_snapshot_item(sm_out[0], "2026-12-29")[:2], ("Skill Registries", "skills.sh Sitemap"))
+
     def test_skills_sh_and_mcp_registry_parsers_and_snapshot_errors(self) -> None:
         import json as _json  # noqa: E402
         import render_dashboard as rd  # noqa: E402

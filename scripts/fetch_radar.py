@@ -912,12 +912,129 @@ def _fetch_github_json(url: str, headers: Dict[str, str], timeout: int = 14) -> 
     raise RuntimeError(f"Exhausted GitHub retries for {url}")
 
 
+META_INDEX_FEEDS = (
+    ("VoltAgent/awesome-agent-skills", "https://raw.githubusercontent.com/VoltAgent/awesome-agent-skills/main/README.md"),
+    ("sickn33/agentic-awesome-skills", "https://raw.githubusercontent.com/sickn33/agentic-awesome-skills/main/README.md"),
+    ("heilcheng/awesome-agent-skills", "https://raw.githubusercontent.com/heilcheng/awesome-agent-skills/main/README.md"),
+    ("hesreallyhim/awesome-claude-code", "https://raw.githubusercontent.com/hesreallyhim/awesome-claude-code/main/README.md"),
+)
+
+_SKIP_GH_OWNERS = frozenset({"topics", "features", "settings", "orgs", "sponsors", "explore", "trending", "marketplace", "apps", "about", "pricing", "login", "signup", "site", "collections", "security"})
+
+
+def parse_github_trending(html_text: str, since_label: str = "daily", limit: int = 20) -> List[Dict[str, str]]:
+    """Parse github.com/trending HTML (query-free global velocity firehose) into normalized items."""
+    out: List[Dict[str, str]] = []
+    seen: Set[str] = set()
+    articles = re.findall(r"<article[^>]*class=\"[^\"]*Box-row[^\"]*\"[^>]*>(.*?)</article>", html_text or "", flags=re.S | re.I)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    for block in articles:
+        m = re.search(r"<h2[^>]*>.*?<a[^>]+href=\"/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\"", block, flags=re.S | re.I)
+        if not m:
+            continue
+        full_name = m.group(1).strip()
+        key = full_name.lower()
+        if key in seen:
+            continue
+        dm = re.search(r"<p[^>]*class=\"[^\"]*col-9[^\"]*\"[^>]*>(.*?)</p>", block, flags=re.S | re.I)
+        desc = clean_html(dm.group(1), limit=MAX_SUMMARY_CHARS) if dm else ""
+        if not _is_ai_dev_repo(full_name, desc, []):
+            continue
+        seen.add(key)
+        sm = re.search(r"stargazers\"[^>]*>.*?([\d,]+)\s*</a>", block, flags=re.S | re.I)
+        stars = int(sm.group(1).replace(",", "")) if sm else 0
+        pm = re.search(r"([\d,]+)\s+stars\s+(today|this week|this month)", block, flags=re.I)
+        period_stars = int(pm.group(1).replace(",", "")) if pm else 0
+        vel_str = f", {period_stars}/day" if (pm and "today" in pm.group(2).lower()) else (f", {round(period_stars/7, 1)}/day" if period_stars else "")
+        title = f"{full_name} ({stars:,} stars{vel_str})" if stars else full_name
+        out.append(
+            {
+                "source_id": "dynamic-gh-trending",
+                "source_name": f"GitHub Trending ({since_label})",
+                "profile": "discover",
+                "category": "gh_trending",
+                "focus": f"Query-free GitHub Trending ({since_label}) AI/dev breakouts",
+                "item_id": f"ghtrend::{key}",
+                "title": title,
+                "url": f"https://github.com/{full_name}",
+                "published": today,
+                "summary": desc or f"Trending {since_label} on GitHub.",
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
+def parse_meta_index_links(markdown_text: str, index_name: str) -> List[Dict[str, str]]:
+    """Extract unique outbound github.com/owner/repo links from a living awesome/index README."""
+    out: List[Dict[str, str]] = []
+    seen: Set[str] = set()
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    self_key = index_name.lower().strip()
+    for m in re.finditer(r"https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/tree/[^)\s\"'>]+)?", markdown_text or ""):
+        owner, repo = m.group(1), m.group(2).rstrip(".,;:)")
+        if owner.lower() in _SKIP_GH_OWNERS or repo.lower() in ("blob", "issues", "pull", "releases", "wiki"):
+            continue
+        repo = re.sub(r"\.git$", "", repo, flags=re.I)
+        full_name = f"{owner}/{repo}"
+        key = full_name.lower()
+        if key == self_key or key in seen or _EVERGREEN_EXCLUDE_RE.search(full_name):
+            continue
+        seen.add(key)
+        out.append(
+            {
+                "source_id": "dynamic-meta-index",
+                "source_name": f"Meta-Index: {index_name}",
+                "profile": "discover",
+                "category": "meta_index",
+                "focus": "Living community meta-index link diff (catches zero-topic repos)",
+                "item_id": f"meta::{key}",
+                "title": full_name,
+                "url": f"https://github.com/{full_name}",
+                "published": today,
+                "summary": f"Linked in {index_name} curated agent skill index.",
+            }
+        )
+    return out
+
+
+def parse_skills_sh_sitemap(xml_text: str) -> List[Dict[str, str]]:
+    """Extract unique skills.sh owner/repo entries from public sitemap-skills-*.xml (robots-allowed)."""
+    out: List[Dict[str, str]] = []
+    seen_repos: Set[str] = set()
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    for m in re.finditer(r"<loc>\s*(https://(?:www\.)?skills\.sh/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+))\s*</loc>", xml_text or ""):
+        url, owner, repo, skill = m.group(1), m.group(2), m.group(3), m.group(4)
+        rkey = f"{owner}/{repo}".lower()
+        if rkey in seen_repos:
+            continue
+        seen_repos.add(rkey)
+        out.append(
+            {
+                "source_id": "dynamic-skills-sitemap",
+                "source_name": "skills.sh Sitemap",
+                "profile": "discover",
+                "category": "skills_sitemap",
+                "focus": "Query-free robots-allowed skills.sh sitemap diff",
+                "item_id": f"ssmap::{rkey}",
+                "title": f"{owner}/{repo}/{skill}",
+                "url": url,
+                "published": today,
+                "summary": f"Indexed on skills.sh ({owner}/{repo}).",
+            }
+        )
+    return out
+
+
 def discover_rising_ecosystems(
     days: int = 180,
     min_hn_points: int = 50,
     limit_per_query: int = 15,
+    seen_sources: Optional[Dict[str, List[str]]] = None,
+    baseline_per_index: int = 10,
 ) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
-    """Dynamically discover rising/breakout repos, skills.sh, ClawHub, MCP Registry, npm, and HN (zero hardcoded orgs)."""
+    """Query-free firehose + graph-diff discovery (GitHub Trending, HN Show/Front, Meta-Indexes, Sitemap, Registries)."""
     now_dt = datetime.now(timezone.utc)
     since_dt = now_dt - timedelta(days=days)
     since_date = since_dt.strftime("%Y-%m-%d")
@@ -935,20 +1052,18 @@ def discover_rising_ecosystems(
     if gh_token:
         gh_headers["Authorization"] = f"Bearer {gh_token}"
 
+    # Reduced, non-redundant GitHub structural/velocity checks (<=5 unauth calls avoids 10/min 403s)
     gh_queries = [
         ("rising_skills", "topic:agent-skill", False),
         ("rising_skills", "topic:agent-skills", False),
-        ("rising_skills", '"agent skill" in:description stars:>1000', False),
-        ("rising_skills", f"skills created:>{since_date} in:name,description", False),
-        ("rising_skills", f'"SKILL.md" created:>{since_date} stars:>500', False),
+        ("rising_skills", "skill in:description stars:>5000", True),
         ("rising_mcp", "topic:mcp-server", False),
-        ("rising_mcp", f"topic:mcp created:>{mcp_90d}", False),
         ("breakout_14d", f"created:>{breakout_date} stars:>150", True),
-        ("breakout_14d", f"pushed:>{pushed_7d} stars:>500", True),
     ]
+    gh_sleep = 0.8 if gh_token else 2.2
     for q_idx, (category, query, filter_ai) in enumerate(gh_queries):
         if q_idx > 0:
-            time.sleep(1.5)
+            time.sleep(gh_sleep)
         url = (
             f"https://api.github.com/search/repositories?q={urllib.parse.quote(query)}"
             f"&sort=stars&order=desc&per_page={limit_per_query}"
@@ -1055,16 +1170,34 @@ def discover_rising_ecosystems(
     except (urllib.error.URLError, json.JSONDecodeError, TimeoutError, OSError) as exc:
         errors.append({"source_id": "discover:npm_mcp", "url": npm_url, "error": str(exc)})
 
+    # Layer 1: Query-free Global Firehoses (GitHub Trending daily+weekly, HN Show HN + Front Page)
+    for since_lbl in ("daily", "weekly"):
+        tr_url = f"https://github.com/trending?since={since_lbl}"
+        try:
+            tr_html = fetch_url(tr_url).decode("utf-8", errors="replace")
+            for entry in parse_github_trending(tr_html, since_label=since_lbl, limit=20):
+                if entry["item_id"] not in seen_ids:
+                    seen_ids.add(entry["item_id"])
+                    items.append(entry)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            errors.append({"source_id": f"discover:gh_trending_{since_lbl}", "url": tr_url, "error": str(exc)})
+
     hn_queries = [
-        ("hn_signals", "agent skills"),
-        ("hn_signals", "mcp server"),
+        ("hn_signals", "agent skills", None),
+        ("hn_signals", "mcp server", None),
+        ("hn_firehose", "", "show_hn"),
+        ("hn_firehose", "", "front_page"),
     ]
-    for category, query in hn_queries:
-        url = (
-            f"https://hn.algolia.com/api/v1/search?query={urllib.parse.quote(query)}"
-            f"&tags=story&numericFilters=created_at_i>{since_epoch},points>={min_hn_points}"
-            f"&hitsPerPage={limit_per_query}"
-        )
+    for category, query, tag_only in hn_queries:
+        if tag_only:
+            pts_filter = f",points>=100" if tag_only == "show_hn" else ""
+            url = f"https://hn.algolia.com/api/v1/search?tags={tag_only}&numericFilters=created_at_i>{since_epoch}{pts_filter}&hitsPerPage=25"
+        else:
+            url = (
+                f"https://hn.algolia.com/api/v1/search?query={urllib.parse.quote(query)}"
+                f"&tags=story&numericFilters=created_at_i>{since_epoch},points>={min_hn_points}"
+                f"&hitsPerPage={limit_per_query}"
+            )
         try:
             payload = json.loads(fetch_url(url).decode("utf-8", errors="replace"))
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError, OSError) as exc:
@@ -1076,18 +1209,20 @@ def discover_rising_ecosystems(
             item_id = f"hn::{obj_id}"
             if not obj_id or item_id in seen_ids:
                 continue
-            seen_ids.add(item_id)
             pts = int(hit.get("points") or 0)
             title = (hit.get("title") or "").strip()
             story_url = (hit.get("url") or f"https://news.ycombinator.com/item?id={obj_id}").strip()
+            if tag_only and not _is_ai_dev_repo(title, story_url, []):
+                continue
+            seen_ids.add(item_id)
             created = (hit.get("created_at") or "")[:10]
             items.append(
                 {
-                    "source_id": "dynamic-hn",
-                    "source_name": "Hacker News Signals",
+                    "source_id": "dynamic-hn-firehose" if tag_only else "dynamic-hn",
+                    "source_name": "HN Show / Front Page" if tag_only else "Hacker News Signals",
                     "profile": "discover",
                     "category": category,
-                    "focus": "Viral launches, new skill repos, and security advisories",
+                    "focus": "Query-free viral Show HN & front-page AI/dev launches" if tag_only else "Viral launches, new skill repos, and security advisories",
                     "item_id": item_id,
                     "title": f"{title} ({pts} pts)",
                     "url": story_url,
@@ -1146,15 +1281,35 @@ def discover_rising_ecosystems(
              "focus": "Top indie & productized AI/UI launches",
          })[:limit_per_query]),
     ]
-    for sk_q in ("agent", "frontend", "security", "research", "diagram", "browser"):
-        sk_url = f"https://skills.sh/api/search?q={urllib.parse.quote(sk_q)}&limit=10"
-        extra_feeds.append(
-            (
-                f"skillssh:{sk_q}",
-                sk_url,
-                lambda raw: parse_skills_sh_search(json.loads(raw.decode("utf-8", errors="replace")), limit=6),
-            )
-        )
+    # Layer 2: Living Meta-Index Graph Diffs + robots-allowed skills.sh Sitemap (zero keywords!)
+    seen_meta = set((seen_sources or {}).get("dynamic-meta-index", []))
+    meta_emitted = 0
+    for idx_name, raw_url in META_INDEX_FEEDS:
+        try:
+            md_txt = fetch_url(raw_url).decode("utf-8", errors="replace")
+            links = parse_meta_index_links(md_txt, idx_name)
+            fresh_here = [ln for ln in links if ln["item_id"] not in seen_meta and ln["item_id"] not in seen_ids]
+            # On first uninitialized baseline, keep only top sample per index so feed stays scannable
+            cap = baseline_per_index if not seen_meta else 25
+            for ln in fresh_here[:cap]:
+                seen_ids.add(ln["item_id"])
+                items.append(ln)
+                meta_emitted += 1
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            errors.append({"source_id": f"discover:meta:{idx_name}", "url": raw_url, "error": str(exc)})
+
+    seen_smap = set((seen_sources or {}).get("dynamic-skills-sitemap", []))
+    sm_url = "https://www.skills.sh/sitemap-skills-1.xml"
+    try:
+        sm_xml = fetch_url(sm_url).decode("utf-8", errors="replace")
+        sm_links = parse_skills_sh_sitemap(sm_xml)
+        fresh_sm = [ln for ln in sm_links if ln["item_id"] not in seen_smap and ln["item_id"] not in seen_ids]
+        sm_cap = baseline_per_index if not seen_smap else 25
+        for ln in fresh_sm[:sm_cap]:
+            seen_ids.add(ln["item_id"])
+            items.append(ln)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        errors.append({"source_id": "discover:skills_sitemap", "url": sm_url, "error": str(exc)})
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         fut_map = {ex.submit(fetch_url, url): (key, url, parser_fn) for key, url, parser_fn in extra_feeds}
@@ -1242,8 +1397,11 @@ def main() -> int:
     )
 
     if args.discover_new:
-        dyn_items, dyn_errors = discover_rising_ecosystems(days=max(7, args.discover_days))
         seen_map: Dict[str, List[str]] = state.get("sources", {})
+        dyn_items, dyn_errors = discover_rising_ecosystems(
+            days=max(7, args.discover_days),
+            seen_sources=seen_map,
+        )
         for item in dyn_items:
             src_id = item["source_id"]
             report["fetched_ids_by_source"].setdefault(src_id, []).append(item["item_id"])

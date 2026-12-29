@@ -111,10 +111,10 @@ def _extract_metric(title: str, fallback: str = "Live Feed") -> Tuple[str, int]:
 def _format_compact(val: int) -> str:
     if val >= 1_000_000:
         s = f"{val / 1_000_000:.0f}" if val >= 10_000_000 else f"{val / 1_000_000:.1f}"
-        return s.rstrip("0").rstrip(".") + "M"
+        return (s.rstrip("0").rstrip(".") if "." in s else s) + "M"
     if val >= 1_000:
         s = f"{val / 1_000:.0f}" if val >= 10_000 else f"{val / 1_000:.1f}"
-        return s.rstrip("0").rstrip(".") + "k"
+        return (s.rstrip("0").rstrip(".") if "." in s else s) + "k"
     return str(val)
 
 
@@ -348,7 +348,7 @@ def classify_type_and_tags(item: Dict[str, Any]) -> Tuple[str, List[str]]:
     # Precedence 4: Dedicated Skill Registries (keeps ESP32/UI/video skills inside Skills & Packs)
     elif re.search(r"\b(skills\.sh|clawhub|rising skills|allagentskills)\b", src_l) and not re.search(r"\b(awesome-.*skills|diagram|research-visuals)\b", title_l):
         t = "Skills & Packs"
-    elif re.search(r"\b(skills\.sh|clawhub|rising skills|allagentskills)\b", src_l) or re.search(r"(-skill\b|/skills/|agent-skills|gstack|superpowers|explainer-video|research-visuals|diagram-design|excalidraw|unslop|impeccable|taste-skill|skill-vetter|self-improving-agent|ontology)", title_l):
+    elif re.search(r"\b(skills\.sh|clawhub|rising skills|allagentskills)\b", src_l) or re.search(r"(-skill\b|/skills\b|agent-skills|gstack|superpowers|explainer-video|research-visuals|diagram-design|excalidraw|unslop|impeccable|taste-skill|skill-vetter|self-improving-agent|ontology)", title_l):
         t = "Skills & Packs"
     # Precedence 5: MCP Servers & Sandboxed Containers
     elif re.search(r"\b(docker hub mcp|npm mcp|github mcp|context7 mcp|hf mcp spaces)\b", src_l) or re.search(r"(-mcp\b|mcp/|mcp server|context7 mcp|devtools mcp|agy-fast|freefall|sculta|worldmonitor|gitlab-mcp|graphify|context7\.mcpb|chrome-devtools-mcp)", title_l):
@@ -482,7 +482,15 @@ def _map_snapshot_item(item: Dict[str, Any], snap_date: str) -> Tuple[str, str, 
     cat = (item.get("category") or "").lower()
     hay = f"{item.get('title', '')} {item.get('summary', '')}".lower()
 
-    if src_id == "dynamic-skillssh" or cat == "skills_sh":
+    if src_id == "dynamic-gh-trending" or cat == "gh_trending":
+        platform, channel, flags = "Packages & Code", "GitHub Trending", ["Live Feed"]
+    elif src_id == "dynamic-meta-index" or cat == "meta_index":
+        platform, channel, flags = "Skill Registries", "Meta-Index Graph", ["Verify SKILL.md", "Live Feed"]
+    elif src_id == "dynamic-skills-sitemap" or cat == "skills_sitemap":
+        platform, channel, flags = "Skill Registries", "skills.sh Sitemap", ["Verify SKILL.md", "Live Feed"]
+    elif src_id == "dynamic-hn-firehose" or cat == "hn_firehose":
+        platform, channel, flags = "Community & Launches", "HN Show / Front", ["Live Feed"]
+    elif src_id == "dynamic-skillssh" or cat == "skills_sh":
         platform, channel, flags = "Skill Registries", "skills.sh", ["Verify SKILL.md", "Live Feed"]
     elif src_id == "dynamic-mcp-registry" or cat == "mcp_registry":
         platform, channel, flags = "MCP & Containers", "MCP Registry", ["Live Feed"]
