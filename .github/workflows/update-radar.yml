@@ -2,8 +2,8 @@ name: Update AI Radar Dashboard
 
 on:
   schedule:
-    # Bi-weekly: 1st and 15th of every month at 06:00 UTC
-    - cron: "0 6 1,15 * *"
+    # Every alternate day at 06:00 UTC (11:30 AM IST)
+    - cron: "0 6 */2 * *"
   workflow_dispatch:
   push:
     branches: [main]
