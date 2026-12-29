@@ -401,6 +401,20 @@ class AuditAgentsTests(unittest.TestCase):
         cdn_errs = rd.validate_bundle('<script src="https://cdn.example.com/x.js"></script>', '', '')
         self.assertTrue(any("External CDN" in e for e in cdn_errs))
 
+    def test_tool_agnostic_ai_filter_and_code_search_parser(self) -> None:
+        self.assertTrue(fr._is_ai_dev_repo("cursor/plugins", "Agent plugins and skills", []))
+        self.assertFalse(fr._is_ai_dev_repo("chef/recipes", "Sourdough bread recipes", ["cooking"]))
+        hits = fr.parse_github_code_search(
+            {
+                "items": [
+                    {"path": "pstack/SKILL.md", "repository": {"full_name": "cursor/plugins", "html_url": "https://github.com/cursor/plugins", "description": "Cursor plugins"}},
+                    {"path": "other/SKILL.md", "repository": {"full_name": "cursor/plugins", "html_url": "https://github.com/cursor/plugins", "description": "Dup"}},
+                ]
+            }
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["item_id"], "gh::cursor/plugins")
+
 
 if __name__ == "__main__":
     unittest.main()

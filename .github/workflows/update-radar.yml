@@ -38,6 +38,8 @@ jobs:
 
       - name: Fetch latest radar delta (scheduled or manual runs)
         if: github.event_name != 'push'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python scripts/fetch_radar.py --profile core,protocols,infra,models-api,papers,community --discover-new --snapshot --mark-seen
 

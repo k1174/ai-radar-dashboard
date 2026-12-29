@@ -761,6 +761,42 @@ def parse_gitlab_top(projects: List[Dict[str, Any]], limit: int = 5) -> List[Dic
     return out
 
 
+def _is_ai_dev_repo(full_name: str, desc: str, topics: Optional[List[str]] = None) -> bool:
+    """Filter tool-agnostic velocity hits to AI/agent/developer-tool relevance."""
+    hay = f"{full_name} {desc} {' '.join(topics or [])}".lower()
+    signals = (
+        "ai", "agent", "llm", "mcp", "skill", "plugin", "model", "prompt",
+        "code", "coding", "cli", "eval", "rag", "embedding", "browser",
+        "automation", "benchmark", "inference", "local", "workflow",
+    )
+    return any(s in hay for s in signals)
+
+
+def parse_github_code_search(payload: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Extract unique repository entries from GitHub /search/code JSON."""
+    out: List[Dict[str, str]] = []
+    seen: Set[str] = set()
+    for match in payload.get("items") or []:
+        repo = match.get("repository") or {}
+        full_name = str(repo.get("full_name") or "").strip()
+        if not full_name:
+            continue
+        key = full_name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(
+            {
+                "item_id": f"gh::{key}",
+                "full_name": full_name,
+                "url": str(repo.get("html_url") or f"https://github.com/{full_name}"),
+                "description": str(repo.get("description") or "").strip(),
+                "path": str(match.get("path") or ""),
+            }
+        )
+    return out
+
+
 def discover_rising_ecosystems(
     days: int = 60,
     min_hn_points: int = 50,
@@ -771,22 +807,29 @@ def discover_rising_ecosystems(
     since_dt = now_dt - timedelta(days=days)
     since_date = since_dt.strftime("%Y-%m-%d")
     breakout_date = (now_dt - timedelta(days=min(14, days))).strftime("%Y-%m-%d")
+    pushed_7d = (now_dt - timedelta(days=7)).strftime("%Y-%m-%d")
     since_epoch = int(since_dt.timestamp())
 
     items: List[Dict[str, str]] = []
     errors: List[Dict[str, str]] = []
     seen_ids: Set[str] = set()
 
+    gh_token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
     gh_headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    if gh_token:
+        gh_headers["Authorization"] = f"Bearer {gh_token}"
+
     gh_queries = [
-        ("rising_skills", f"skills created:>{since_date} in:name,description"),
-        ("rising_skills", "agent_skills in:name"),
-        ("rising_skills", f"topic:agent-skills pushed:>{breakout_date}"),
-        ("rising_mcp", f"mcp-server created:>{since_date} in:name,description,topics"),
-        ("rising_mcp", f"topic:mcp-server pushed:>{breakout_date}"),
-        ("breakout_14d", f"mcp created:>{breakout_date}"),
+        ("rising_skills", f"skills created:>{since_date} in:name,description", False),
+        ("rising_skills", "agent_skills in:name", False),
+        ("rising_skills", f"topic:agent-skills pushed:>{breakout_date}", False),
+        ("rising_mcp", f"mcp-server created:>{since_date} in:name,description,topics", False),
+        ("rising_mcp", f"topic:mcp-server pushed:>{breakout_date}", False),
+        ("breakout_14d", f"mcp created:>{breakout_date}", False),
+        ("breakout_14d", f"created:>{breakout_date} stars:>150", True),
+        ("breakout_14d", f"pushed:>{pushed_7d} stars:>500", True),
     ]
-    for category, query in gh_queries:
+    for category, query, filter_ai in gh_queries:
         url = (
             f"https://api.github.com/search/repositories?q={urllib.parse.quote(query)}"
             f"&sort=stars&order=desc&per_page={limit_per_query}"
@@ -805,12 +848,14 @@ def discover_rising_ecosystems(
             item_id = f"gh::{full_name.lower()}"
             if not full_name or item_id in seen_ids:
                 continue
+            desc = (repo.get("description") or "").strip()
+            if filter_ai and not _is_ai_dev_repo(full_name, desc, repo.get("topics") or []):
+                continue
             seen_ids.add(item_id)
             stars = int(repo.get("stargazers_count") or 0)
             created = repo.get("created_at") or ""
             pushed = (repo.get("pushed_at") or "")[:10]
             vel = compute_stars_per_day(stars, created, now=now_dt)
-            desc = (repo.get("description") or "").strip()
             items.append(
                 {
                     "source_id": "dynamic-github",
@@ -825,6 +870,35 @@ def discover_rising_ecosystems(
                     "summary": desc[:MAX_SUMMARY_CHARS],
                 }
             )
+
+    # Convention-level GitHub Code Search when GITHUB_TOKEN/GH_TOKEN is available
+    if gh_token:
+        for code_q in ("filename:SKILL.md", "filename:plugin.json", "filename:marketplace.json"):
+            c_url = f"https://api.github.com/search/code?q={urllib.parse.quote(code_q)}&per_page={limit_per_query}"
+            try:
+                req = urllib.request.Request(c_url, headers=gh_headers)
+                with urllib.request.urlopen(req, timeout=12, context=SSL_CONTEXT) as resp:
+                    c_payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+                for hit in parse_github_code_search(c_payload):
+                    if hit["item_id"] in seen_ids:
+                        continue
+                    seen_ids.add(hit["item_id"])
+                    items.append(
+                        {
+                            "source_id": "dynamic-github",
+                            "source_name": "GitHub Code Convention",
+                            "profile": "discover",
+                            "category": "rising_skills",
+                            "focus": f"Convention query: {code_q}",
+                            "item_id": hit["item_id"],
+                            "title": hit["full_name"],
+                            "url": hit["url"],
+                            "published": now_dt.strftime("%Y-%m-%d"),
+                            "summary": hit["description"][:MAX_SUMMARY_CHARS] or f"Matched convention file {hit['path']}",
+                        }
+                    )
+            except (urllib.error.URLError, json.JSONDecodeError, TimeoutError, OSError) as exc:
+                errors.append({"source_id": "discover:code", "url": c_url, "error": str(exc)})
 
     # npm Registry MCP search (live popularity/quality/maintenance score)
     npm_url = "https://registry.npmjs.org/-/v1/search?text=mcp-server&size=" + str(limit_per_query * 2)
