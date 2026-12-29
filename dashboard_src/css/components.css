@@ -515,6 +515,117 @@
   .feed-row-save { display: none; }
 }
 
+/* Intent Shortcuts Grid on Today */
+.intent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 640px) {
+  .intent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+}
+.intent-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+  min-width: 0;
+}
+.intent-card-risk { border-color: var(--risk-border); background: var(--risk-soft); }
+.intent-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.intent-text { min-width: 0; flex: 1 1 auto; }
+.intent-title { font-size: 13px; font-weight: 650; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.intent-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.intent-card-risk .intent-title, .intent-card-risk .intent-sub { color: var(--risk); }
+
+/* Guided Search Suggestions & Highlight */
+.suggest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+.suggest-lbl { font-size: 12px; color: var(--muted); font-weight: 550; }
+.suggest-chip {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-tint);
+  color: var(--fg-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.suggest-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+mark.hl {
+  background: rgba(251, 191, 36, 0.36);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+[data-theme="dark"] mark.hl { background: rgba(251, 191, 36, 0.28); }
+
+/* Active row highlight for Desktop Split Preview */
+.feed-row.selected {
+  background: var(--accent-soft);
+  border-bottom-color: var(--accent-border);
+}
+.preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.preview-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.preview-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--fg-2);
+}
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+@media (hover: hover) and (pointer: fine) {
+  .intent-card:hover { border-color: var(--border-strong); background: var(--surface-tint); }
+  .intent-card-risk:hover { border-color: var(--risk); }
+  .suggest-chip:hover { border-color: var(--border-strong); color: var(--fg); }
+}
+
 /* Single-Row Explore Toolbar & Progressive Disclosure Filters */
 .explore-bar {
   display: flex;

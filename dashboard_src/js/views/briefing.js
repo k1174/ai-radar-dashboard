@@ -1,4 +1,4 @@
-/* View 1: Today — Calm 60-second single-column morning read. */
+/* View 1: Today — Guided Intent Shortcuts + Top Picks + Recent Changes. */
 function renderToday() {
   const root = document.getElementById('today-root');
   if (!root) return;
@@ -10,29 +10,43 @@ function renderToday() {
   const savedIds = Object.keys(APP_STATE.statusById).filter(id => APP_STATE.statusById[id] && APP_STATE.statusById[id] !== 'skip');
   const savedItems = savedIds.map(getUnifiedById).filter(Boolean);
 
-  // Top 5 non-alert highlights across curated Radar + rising Discovery
+  // Live counts for Intent Shortcut cards across Discovery
+  const allUnified = DISC_ITEMS.map(d => UNIFIED_MAP[d.id]).filter(Boolean);
+  const cntOf = cat => allUnified.filter(i => i.topicKind === cat).length;
+
   const worthItems = DISC_ITEMS
     .filter(d => d.riskLevel !== 'alert' && !d.alert)
     .slice()
     .sort((a, b) => (b.signalScore || 0) - (a.signalScore || 0))
-    .slice(0, 5)
+    .slice(0, 4)
     .map(d => UNIFIED_MAP[d.id]);
   const worthIds = worthItems.map(i => i.id);
 
   let html = '';
 
-  // 1. Quiet 1-line advisory alert (only if active)
-  if (alerts.length) {
-    html += '<div class="alert-line">' +
-      '<div class="alert-line-left">' +
-        '<span class="ico-slot">' + icon('alert') + '</span>' +
-        '<span><strong>' + alerts.length + ' security advisor' + (alerts.length === 1 ? 'y' : 'ies') + '</strong> to review before installing updates.</span>' +
-      '</div>' +
-      '<button type="button" class="link-btn pressable" id="today-review-alerts" style="color:var(--risk);">Review</button>' +
-    '</div>';
-  }
+  // 1. Intent Shortcut Grid ("What are you looking for today?")
+  const intents = [
+    { key: 'ui', title: 'Frontend & UI', sub: cntOf('UI & Browser') + ' tools', ico: 'catUi', tone: 'tone-ui', run: () => goExplore('all', 'UI & Browser', '') },
+    { key: 'mcp', title: 'MCP Servers', sub: cntOf('MCP') + ' ready tools', ico: 'catMcp', tone: 'tone-mcp', run: () => goExplore('all', 'MCP', '') },
+    { key: 'model', title: 'Pick a Model', sub: 'Cost vs score', ico: 'catModel', tone: 'tone-models', run: () => switchTab('benchmarks') },
+    { key: 'skills', title: 'Agent Skills', sub: cntOf('Skills') + ' skill packs', ico: 'catSkill', tone: 'tone-skills', run: () => goExplore('all', 'Skills', '') },
+    { key: 'papers', title: 'New Papers', sub: cntOf('Papers & Evals') + ' papers & evals', ico: 'catPaper', tone: 'tone-papers', run: () => goExplore('all', 'Papers & Evals', '') },
+    { key: 'alerts', title: 'Security Check', sub: alerts.length + ' advisor' + (alerts.length === 1 ? 'y' : 'ies'), ico: 'alert', tone: 'tone-security', risk: alerts.length > 0, run: jumpToAlerts }
+  ];
 
-  // 2. Worth Knowing (Top 5 clean rows — zero mystery scores, zero boxes)
+  html += '<section class="editorial-section">' +
+    '<div class="section-eyebrow-row"><h2 class="section-eyebrow">What are you looking for?</h2></div>' +
+    '<div class="intent-grid">' +
+      intents.map(it =>
+        '<button type="button" class="intent-card pressable' + (it.risk ? ' intent-card-risk' : '') + '" data-intent="' + it.key + '">' +
+          '<span class="intent-ico ' + it.tone + '" aria-hidden="true">' + icon(it.ico) + '</span>' +
+          '<span class="intent-text"><div class="intent-title">' + esc(it.title) + '</div><div class="intent-sub tabular">' + esc(it.sub) + '</div></span>' +
+        '</button>'
+      ).join('') +
+    '</div>' +
+  '</section>';
+
+  // 2. Worth Knowing (Top 4 clean rows)
   html += '<section class="editorial-section">' +
     '<div class="section-eyebrow-row">' +
       '<h2 class="section-eyebrow">Worth Knowing</h2>' +
@@ -43,12 +57,12 @@ function renderToday() {
     '</div>' +
   '</section>';
 
-  // 3. Compact Snapshot Summary (max 5 crisp highlights, no 13-group scroll dump)
+  // 3. Compact Snapshot Summary
   if (activeDelta) {
     const flatHighlights = [];
     (activeDelta.groups || []).forEach(g => {
       (g.items || []).forEach(it => {
-        if (flatHighlights.length < 5) {
+        if (flatHighlights.length < 4) {
           flatHighlights.push(Object.assign({ group: g.label }, it));
         }
       });
@@ -85,7 +99,7 @@ function renderToday() {
     '</section>';
   }
 
-  // 4. Saved Reading List (only shown when non-empty — zero empty-box waste)
+  // 4. Saved Reading List (only shown when non-empty)
   if (savedItems.length) {
     html += '<section class="editorial-section">' +
       '<div class="section-eyebrow-row">' +
@@ -100,12 +114,17 @@ function renderToday() {
 
   root.innerHTML = html;
 
-  const ra = document.getElementById('today-review-alerts');
-  if (ra) ra.addEventListener('click', jumpToAlerts);
+  const intentMap = {};
+  intents.forEach(i => { intentMap[i.key] = i.run; });
+  root.querySelectorAll('.intent-card').forEach(btn => btn.addEventListener('click', () => {
+    const fn = intentMap[btn.dataset.intent];
+    if (fn) fn();
+  }));
+
   const sa = document.getElementById('today-see-all');
-  if (sa) sa.addEventListener('click', () => { APP_STATE.explore.scope = 'all'; syncExploreControls(); switchTab('explore'); });
+  if (sa) sa.addEventListener('click', () => goExplore('all', 'All', ''));
   const of = document.getElementById('today-open-feed');
-  if (of) of.addEventListener('click', () => { APP_STATE.explore.scope = 'all'; APP_STATE.explore.sort = 'date'; syncExploreControls(); switchTab('explore'); });
+  if (of) of.addEventListener('click', () => { APP_STATE.explore.sort = 'date'; goExplore('all', 'All', ''); });
   const eb = document.getElementById('today-export-btn');
   if (eb) eb.addEventListener('click', openExportBrief);
 
@@ -113,7 +132,6 @@ function renderToday() {
     APP_STATE.activeSnapDate = b.dataset.snap;
     renderToday();
   }));
-
   root.querySelectorAll('.today-save').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     setItemStatus(b.dataset.id, 'saved');

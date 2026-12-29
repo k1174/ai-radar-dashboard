@@ -138,6 +138,10 @@ function bindGlobalEvents() {
       return;
     }
     if (typing) return;
+    if (APP_STATE.tab === 'explore' && window.innerWidth >= 1024) {
+      if (e.key === 'j') { e.preventDefault(); stepExploreSelection(1); return; }
+      if (e.key === 'k') { e.preventDefault(); stepExploreSelection(-1); return; }
+    }
     if (e.key === '/') {
       e.preventDefault();
       if (APP_STATE.tab === 'explore') document.getElementById('explore-search').focus();

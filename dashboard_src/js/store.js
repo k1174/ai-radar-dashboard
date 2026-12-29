@@ -71,7 +71,7 @@ const APP_STATE = {
   compareIds: Array.isArray(persisted.compareIds) ? persisted.compareIds.slice(0, 4) : [],
   activeSnapDate: SNAPSHOT_DELTAS.length ? SNAPSHOT_DELTAS[SNAPSHOT_DELTAS.length - 1].date : '',
   explore: {
-    scope: persisted.exploreScope === 'all' ? 'all' : 'curated',
+    scope: persisted.exploreScope === 'curated' ? 'curated' : 'all',
     query: '',
     kind: 'All',
     grouped: true,
@@ -79,6 +79,7 @@ const APP_STATE = {
     savedOnly: false,
     riskOnly: false,
     showRadarMap: false,
+    selectedId: null,
     limit: 40
   },
   bench: {
@@ -136,29 +137,51 @@ function toggleCompare(id) {
   renderCompareTray();
 }
 
+function highlightText(val, query) {
+  const safe = esc(val);
+  const q = String(query || '').trim();
+  if (!q || q.length < 2) return safe;
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return safe.replace(new RegExp('(' + escaped + ')', 'gi'), '<mark class="hl">$1</mark>');
+}
+
+/* Unified 9-category taxonomy so switching All <-> Verified NEVER jumps or renames buttons */
+function mapUnifiedCategory(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.indexOf('security') >= 0 || s.indexOf('safety') >= 0) return 'Security';
+  if (s.indexOf('model') >= 0) return 'Models';
+  if (s.indexOf('harness') >= 0) return 'Harnesses';
+  if (s.indexOf('skill') >= 0) return 'Skills';
+  if (s.indexOf('mcp') >= 0) return 'MCP';
+  if (s.indexOf('protocol') >= 0 || s.indexOf('sdk') >= 0 || s.indexOf('cli') >= 0 || s.indexOf('infra') >= 0) return 'Protocols & SDKs';
+  if (s.indexOf('paper') >= 0 || s.indexOf('eval') >= 0 || s.indexOf('bench') >= 0) return 'Papers & Evals';
+  if (s.indexOf('ui') >= 0 || s.indexOf('web') >= 0 || s.indexOf('frontend') >= 0 || s.indexOf('browser') >= 0) return 'UI & Browser';
+  if (s.indexOf('esp32') >= 0 || s.indexOf('embedded') >= 0 || s.indexOf('hardware') >= 0) return 'Hardware';
+  return 'Tools';
+}
+
 function categoryMeta(cat) {
   const c = String(cat || '').toLowerCase();
   if (c.indexOf('security') >= 0) return { ico: 'alert', tone: 'tone-security' };
   if (c.indexOf('skill') >= 0) return { ico: 'catSkill', tone: 'tone-skills' };
-  if (c.indexOf('protocol') >= 0) return { ico: 'catProto', tone: 'tone-mcp' };
+  if (c.indexOf('protocol') >= 0 || c.indexOf('sdk') >= 0) return { ico: 'catProto', tone: 'tone-cli' };
   if (c.indexOf('mcp') >= 0) return { ico: 'catMcp', tone: 'tone-mcp' };
   if (c.indexOf('harness') >= 0) return { ico: 'catHarness', tone: 'tone-harnesses' };
   if (c.indexOf('model') >= 0) return { ico: 'catModel', tone: 'tone-models' };
-  if (c.indexOf('eval') >= 0) return { ico: 'catEval', tone: 'tone-papers' };
-  if (c.indexOf('paper') >= 0) return { ico: 'catPaper', tone: 'tone-papers' };
-  if (c.indexOf('ui') >= 0 || c.indexOf('web') >= 0 || c.indexOf('frontend') >= 0) return { ico: 'catUi', tone: 'tone-ui' };
-  if (c.indexOf('esp32') >= 0 || c.indexOf('embedded') >= 0) return { ico: 'catChip', tone: 'tone-cli' };
-  if (c.indexOf('sdk') >= 0 || c.indexOf('infra') >= 0 || c.indexOf('cli') >= 0) return { ico: 'catSdk', tone: 'tone-cli' };
+  if (c.indexOf('paper') >= 0 || c.indexOf('eval') >= 0) return { ico: 'catPaper', tone: 'tone-papers' };
+  if (c.indexOf('ui') >= 0 || c.indexOf('browser') >= 0) return { ico: 'catUi', tone: 'tone-ui' };
+  if (c.indexOf('hardware') >= 0 || c.indexOf('esp32') >= 0) return { ico: 'catChip', tone: 'tone-cli' };
   return { ico: 'catSdk', tone: 'tone-cli' };
 }
 
 function normalizeUnified(kind, item) {
   if (kind === 'radar') {
-    // Preserve REAL curated category from dashboard_data.json (never overwrite Models with Harnesses!)
-    const realCat = String(item.category || 'Tools').trim();
+    const rawCat = String(item.category || 'Tools').trim();
+    const unified = mapUnifiedCategory(rawCat);
     return {
       kind: 'radar',
-      topicKind: realCat,
+      topicKind: unified,
+      rawCategory: rawCat,
       id: item.id,
       title: item.title || 'Untitled',
       shortTitle: item.title || 'Untitled',
@@ -167,25 +190,27 @@ function normalizeUnified(kind, item) {
       date: String(item.date || ''),
       source: item.source || item.quadrant || 'Radar',
       platform: item.quadrant || 'Curated',
-      category: realCat,
+      category: rawCat,
       badge: item.ring || 'Watch',
       metric: item.metric || '',
       signalScore: item.ring === 'Adopt' ? 92 : item.ring === 'Trial' ? 84 : 74,
       velocityPerDay: 0,
       desc: item.summary || '',
       rationale: item.rationale || '',
-      confidence: item.confidence || 'Curated',
+      confidence: item.confidence || 'Verified',
       installCmd: '',
       flags: item.confidence ? [item.confidence] : [],
       clusterLinks: Array.isArray(item.cluster_links) ? item.cluster_links : [],
-      riskLevel: realCat === 'Security & Safety' ? 'alert' : 'clean',
+      riskLevel: unified === 'Security' ? 'alert' : 'clean',
       raw: item
     };
   }
-  const discCat = String(item.kind || item.category || 'Tools').trim();
+  const rawDiscCat = String(item.kind || item.category || 'Tools').trim();
+  const unifiedDisc = item.riskLevel === 'alert' ? 'Security' : mapUnifiedCategory(rawDiscCat);
   return {
     kind: 'discovery',
-    topicKind: discCat,
+    topicKind: unifiedDisc,
+    rawCategory: rawDiscCat,
     id: item.id,
     title: item.title || 'Untitled',
     shortTitle: item.shortTitle || item.title || 'Untitled',
@@ -194,14 +219,14 @@ function normalizeUnified(kind, item) {
     date: String(item.date || ''),
     source: item.channel || item.platform || 'Discovery',
     platform: item.platform || 'Packages & Code',
-    category: discCat,
+    category: rawDiscCat,
     badge: item.metricFormatted || '',
     metric: item.metricFormatted || '',
     signalScore: typeof item.signalScore === 'number' ? item.signalScore : 0,
     velocityPerDay: typeof item.velocityPerDay === 'number' ? item.velocityPerDay : 0,
     desc: item.desc || '',
     rationale: '',
-    confidence: item.origin === 'curated' ? 'Curated' : (item.origin === 'tool-finder' ? 'tool-finder' : 'Live Feed'),
+    confidence: item.origin === 'curated' ? 'Verified' : (item.origin === 'tool-finder' ? 'tool-finder' : 'Live Feed'),
     installCmd: item.installCmd || '',
     flags: Array.isArray(item.flags) ? item.flags : [],
     clusterLinks: [],
@@ -345,6 +370,8 @@ function renderCleanRow(item, opts) {
   const shortT = item.shortTitle || item.title;
   const showOwner = item.owner && item.owner.toLowerCase() !== shortT.toLowerCase();
   const pillLabel = tk === 'Skills' ? 'Skill' : tk;
+  const q = (opts && opts.query) || '';
+  const isSel = !!(opts && opts.selected);
 
   // Avoid repeating category in source line when pill already says it
   const srcText = String(item.source || item.platform || '');
@@ -352,15 +379,15 @@ function renderCleanRow(item, opts) {
   const cleanSrc = showSrc ? srcText.replace(/^Rising\s+Skills$/i, 'GitHub').replace(/^Rising\s+MCP$/i, 'GitHub') : '';
   const showSave = !(opts && opts.hideSave);
 
-  return '<article class="feed-row pressable ' + cls + '" data-id="' + esc(item.id) + '">' +
+  return '<article class="feed-row pressable ' + cls + (isSel ? ' selected' : '') + '" data-id="' + esc(item.id) + '">' +
     '<span class="row-avatar ' + km.tone + '" aria-hidden="true">' + icon(km.ico) + '</span>' +
     '<div class="feed-row-main">' +
       '<div class="feed-row-head">' +
-        '<h3 class="feed-row-title"><button type="button" class="feed-row-title-btn ' + cls + '" data-id="' + esc(item.id) + '">' + esc(shortT) + '</button></h3>' +
-        (showOwner ? '<span class="row-owner">' + esc(item.owner) + '</span>' : '') +
+        '<h3 class="feed-row-title"><button type="button" class="feed-row-title-btn ' + cls + '" data-id="' + esc(item.id) + '">' + highlightText(shortT, q) + '</button></h3>' +
+        (showOwner ? '<span class="row-owner">' + highlightText(item.owner, q) + '</span>' : '') +
         (!hidePill ? '<span class="kind-pill ' + km.tone + '">' + esc(pillLabel) + '</span>' : '') +
       '</div>' +
-      (item.desc ? '<p class="feed-row-desc">' + esc(item.desc) + '</p>' : '') +
+      (item.desc ? '<p class="feed-row-desc">' + highlightText(item.desc, q) + '</p>' : '') +
       '<div class="feed-row-meta">' +
         (cleanSrc ? '<span>' + esc(cleanSrc) + '</span>' : '') +
         (item.date && statSub !== formatShortDate(item.date) ? '<span>' + (cleanSrc ? '· ' : '') + esc(formatShortDate(item.date)) + '</span>' : '') +

@@ -52,23 +52,35 @@
         <div id="today-root" class="view-stack"></div>
       </section>
 
-      <!-- VIEW 2: EXPLORE (Unified Curated Radar + All Discovery — Fast Scan) -->
-      <section id="view-explore" role="tabpanel" aria-labelledby="tab-explore" class="view-section reading-col hidden">
+      <!-- VIEW 2: EXPLORE (Unified Categories + Guided Search + Desktop Split Preview) -->
+      <section id="view-explore" role="tabpanel" aria-labelledby="tab-explore" class="view-section explore-col hidden">
         <div class="explore-bar">
           <div class="search-inline">
             <span id="explore-search-ico" class="ico-slot muted-ico" aria-hidden="true"></span>
-            <input id="explore-search" type="search" placeholder="Find skills, MCP, models, papers..." aria-label="Search explore items" />
+            <input id="explore-search" type="search" placeholder="Search skills, MCP, models, install commands..." aria-label="Search explore items" />
           </div>
-          <div class="segmented" role="group" aria-label="Explore scope">
-            <button id="scope-curated" type="button" data-scope="curated" class="seg-btn active pressable">Curated</button>
-            <button id="scope-all" type="button" data-scope="all" class="seg-btn pressable">All</button>
+          <div class="segmented" role="group" aria-label="Explore origin">
+            <button id="scope-all" type="button" data-scope="all" class="seg-btn active pressable">All</button>
+            <button id="scope-curated" type="button" data-scope="curated" class="seg-btn pressable">Verified</button>
           </div>
         </div>
 
-        <!-- Always-Visible 1-Click Topic Chips -->
-        <div id="explore-kind-chips" class="chip-strip" role="group" aria-label="Filter by topic"></div>
+        <!-- Quick Search Suggestions -->
+        <div class="suggest-row" id="explore-suggest-row" aria-label="Quick search suggestions">
+          <span class="suggest-lbl">Try:</span>
+          <button type="button" class="suggest-chip pressable" data-sq="design">design</button>
+          <button type="button" class="suggest-chip pressable" data-sq="browser">browser</button>
+          <button type="button" class="suggest-chip pressable" data-sq="security">security</button>
+          <button type="button" class="suggest-chip pressable" data-sq="model">model</button>
+          <button type="button" class="suggest-chip pressable" data-sq="esp32">esp32</button>
+          <button type="button" class="suggest-chip pressable" data-sq="rust">rust</button>
+          <button type="button" id="explore-clear-quick" class="link-btn pressable hidden" style="margin-left:auto;">Clear</button>
+        </div>
 
-        <!-- Compact View / Sort / Quick Filter Bar (Zero Orphan Dropdowns) -->
+        <!-- Always-Visible Unified Category Chips -->
+        <div id="explore-kind-chips" class="chip-strip" role="group" aria-label="Filter by category"></div>
+
+        <!-- Compact View / Sort / Quick Filter Bar -->
         <div class="explore-meta-bar">
           <span id="explore-status" class="status-text tabular" aria-live="polite"></span>
           <div class="explore-meta-actions">
@@ -81,7 +93,6 @@
             </select>
             <button id="exp-saved-btn" type="button" class="mini-ctrl pressable" aria-pressed="false">Saved</button>
             <button id="exp-radar-map-btn" type="button" class="mini-ctrl pressable hidden" aria-pressed="false">Map</button>
-            <button id="explore-clear-quick" type="button" class="link-btn pressable hidden">Reset</button>
           </div>
         </div>
 
@@ -90,10 +101,15 @@
           <div id="radar-legend" class="radar-legend"></div>
         </div>
 
-        <div id="explore-list-host" class="explore-groups"></div>
-
-        <div id="explore-more-wrap" class="more-wrap hidden">
-          <button id="explore-more-btn" type="button" class="btn pressable">Show more</button>
+        <!-- Master-Detail Split (Docked on >= 1024px, bottom-sheet Drawer on smaller screens) -->
+        <div class="explore-split">
+          <div class="explore-split-list">
+            <div id="explore-list-host" class="explore-groups"></div>
+            <div id="explore-more-wrap" class="more-wrap hidden">
+              <button id="explore-more-btn" type="button" class="btn pressable">Show more</button>
+            </div>
+          </div>
+          <aside id="explore-preview-pane" class="explore-preview card" aria-label="Item preview"></aside>
         </div>
       </section>
 

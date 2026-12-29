@@ -96,13 +96,44 @@
   min-width: 0;
   max-width: 100%;
 }
-/* Centered calm reading column for Today & Explore */
+/* Centered calm reading column for Today */
 .reading-col {
   width: 100%;
   max-width: 780px;
   margin: 0 auto;
   padding: 0 2px;
   min-width: 0;
+}
+/* Wider container for Explore Master-Detail Split on desktop */
+.explore-col {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  min-width: 0;
+}
+.explore-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.explore-split-list { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.explore-preview { display: none; }
+@media (min-width: 1024px) {
+  .explore-split {
+    grid-template-columns: minmax(0, 1.32fr) minmax(320px, 0.9fr);
+    gap: 22px;
+  }
+  .explore-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    position: sticky;
+    top: 118px;
+    max-height: calc(100dvh - 140px);
+    overflow-y: auto;
+  }
 }
 
 /* Benchmarks & System secondary layouts */
