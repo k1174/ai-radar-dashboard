@@ -404,6 +404,10 @@ class AuditAgentsTests(unittest.TestCase):
     def test_tool_agnostic_ai_filter_and_code_search_parser(self) -> None:
         self.assertTrue(fr._is_ai_dev_repo("cursor/plugins", "Agent plugins and skills", []))
         self.assertFalse(fr._is_ai_dev_repo("chef/recipes", "Sourdough bread recipes", ["cooking"]))
+        # Substring "ai" inside "available" and evergreen tutorial repos must NOT match
+        self.assertFalse(fr._is_ai_dev_repo("EbookFoundation/free-programming-books", "Freely available programming books", []))
+        self.assertFalse(fr._is_ai_dev_repo("freeCodeCamp/freeCodeCamp", "Learn math, programming, and computer science", []))
+        self.assertFalse(fr._is_ai_dev_repo("codecrafters-io/build-your-own-x", "Master programming by recreating technologies", []))
         hits = fr.parse_github_code_search(
             {
                 "items": [
@@ -414,6 +418,19 @@ class AuditAgentsTests(unittest.TestCase):
         )
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["item_id"], "gh::cursor/plugins")
+
+    def test_clean_summary_and_owner_repo_and_kind(self) -> None:
+        import render_dashboard as rd  # noqa: E402
+
+        self.assertEqual(
+            rd._clean_summary("RE anything from app behavior down to native binaries. Discord: https://discord.gg/reatools"),
+            "RE anything from app behavior down to native binaries.",
+        )
+        self.assertEqual(rd._clean_summary(":books: Freely available programming books"), "Freely available programming books")
+        self.assertEqual(rd._split_owner_repo("morluto/rea"), ("rea", "morluto"))
+        self.assertEqual(rd._infer_kind({"title": "morluto/rea", "channel": "Rising Skills"}), "Skills")
+        self.assertEqual(rd._infer_kind({"title": "mcp/playwright", "channel": "Docker Hub MCP"}), "MCP")
+        self.assertEqual(rd._infer_kind({"title": "3DGameAgentBench", "channel": "HF Daily Papers"}), "Papers")
 
 
 if __name__ == "__main__":

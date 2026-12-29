@@ -42,15 +42,11 @@ function refreshActiveView() {
 
 function jumpToAlerts() {
   APP_STATE.explore.scope = 'all';
-  APP_STATE.explore.category = 'all';
-  APP_STATE.explore.platform = 'all';
-  APP_STATE.explore.channel = 'all';
-  APP_STATE.explore.freshness = 'all';
+  APP_STATE.explore.kind = 'Security';
   APP_STATE.explore.savedOnly = false;
   APP_STATE.explore.riskOnly = true;
   APP_STATE.explore.query = '';
-  APP_STATE.explore.filtersOpen = false;
-  APP_STATE.explore.limit = 30;
+  APP_STATE.explore.limit = 40;
   syncExploreControls();
   switchTab('explore');
 }

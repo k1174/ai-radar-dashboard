@@ -73,17 +73,13 @@ const APP_STATE = {
   explore: {
     scope: persisted.exploreScope === 'all' ? 'all' : 'curated',
     query: '',
-    category: 'all',
-    platform: 'all',
-    channel: 'all',
-    ring: 'all',
-    freshness: 'all',
-    sort: ['smart', 'date', 'name'].includes(persisted.exploreSort) ? persisted.exploreSort : 'smart',
-    riskOnly: false,
+    kind: 'All',
+    grouped: true,
+    sort: ['smart', 'date', 'fast', 'name'].includes(persisted.exploreSort) ? persisted.exploreSort : 'smart',
     savedOnly: false,
-    filtersOpen: false,
+    riskOnly: false,
     showRadarMap: false,
-    limit: 30
+    limit: 40
   },
   bench: {
     suite: Object.keys(BENCH_SUITES)[0] || '',
@@ -140,12 +136,51 @@ function toggleCompare(id) {
   renderCompareTray();
 }
 
+function inferClientKind(item) {
+  if (item.riskLevel === 'alert' || item.alert) return 'Security';
+  if (item.kind && ['Skills', 'MCP', 'Harnesses', 'Models', 'Papers', 'Security', 'UI', 'ESP32', 'CLI & SDK', 'Tools'].indexOf(item.kind) >= 0) {
+    return item.kind;
+  }
+  const hay = ((item.title || '') + ' ' + (item.category || '') + ' ' + (item.source || '')).toLowerCase();
+  if (/security|safety|alert|advisory/.test(hay)) return 'Security';
+  if (/paper|arxiv|eval|bench/.test(hay)) return 'Papers';
+  if (/skill|clawhub/.test(hay)) return 'Skills';
+  if (/mcp|protocol|a2a|ag-ui|webmcp/.test(hay)) return 'MCP';
+  if (/harness|claude code|codex|antigravity|opencode|cursor/.test(hay)) return 'Harnesses';
+  if (/model|ollama|openrouter|gemini|opus|sonnet|gpt-|kimi/.test(hay)) return 'Models';
+  if (/web|ui|frontend|browser|playwright|stagehand/.test(hay)) return 'UI';
+  if (/esp32|embedded|firmware/.test(hay)) return 'ESP32';
+  if (/sdk|cli|crate|npm|homebrew|vsx/.test(hay)) return 'CLI & SDK';
+  return 'Tools';
+}
+
+function kindMeta(kind) {
+  switch (kind) {
+    case 'Skills': return { code: 'SK', tone: 'tone-skills' };
+    case 'MCP': return { code: 'MC', tone: 'tone-mcp' };
+    case 'Harnesses': return { code: 'CL', tone: 'tone-harnesses' };
+    case 'Models': return { code: 'MD', tone: 'tone-models' };
+    case 'Papers': return { code: 'PA', tone: 'tone-papers' };
+    case 'Security': return { code: '!', tone: 'tone-security' };
+    case 'UI': return { code: 'UI', tone: 'tone-ui' };
+    case 'ESP32': return { code: 'HW', tone: 'tone-cli' };
+    default: return { code: 'TL', tone: 'tone-cli' };
+  }
+}
+
 function normalizeUnified(kind, item) {
   if (kind === 'radar') {
+    const inferred = inferClientKind({
+      riskLevel: item.category === 'Security & Safety' ? 'alert' : 'clean',
+      title: item.title, category: item.category, source: item.source
+    });
     return {
       kind: 'radar',
+      topicKind: inferred,
       id: item.id,
       title: item.title || 'Untitled',
+      shortTitle: item.title || 'Untitled',
+      owner: '',
       url: safeUrl(item.url),
       date: String(item.date || ''),
       source: item.source || item.quadrant || 'Radar',
@@ -165,10 +200,14 @@ function normalizeUnified(kind, item) {
       raw: item
     };
   }
+  const inferred = inferClientKind(item);
   return {
     kind: 'discovery',
+    topicKind: inferred,
     id: item.id,
     title: item.title || 'Untitled',
+    shortTitle: item.shortTitle || item.title || 'Untitled',
+    owner: item.owner || '',
     url: safeUrl(item.url),
     date: String(item.date || ''),
     source: item.channel || item.platform || 'Discovery',
@@ -281,35 +320,67 @@ function updateGlobalCounters() {
   if (topEl) topEl.textContent = String(count);
 }
 
-/* Shared clean 3-line editorial row markup (zero boxes, zero clutter) */
+function formatCompactVel(v) {
+  if (!v || v <= 0) return '';
+  if (v >= 1000) return '+' + (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k/d';
+  return '+' + Math.round(v) + '/d';
+}
+
+/* Scannable 3-lane Type-Anchor Row (Icon | Title + Pill + 1-line summary | Metric/Status) */
 function renderCleanRow(item, opts) {
   const st = getItemStatus(item.id);
   const saved = st && st !== 'skip';
-  const metaParts = [];
-  if (item.source) metaParts.push(esc(item.source));
-  if (item.kind === 'radar' && item.badge) {
-    metaParts.push('<span class="' + (item.badge === 'Adopt' ? 'meta-ok' : '') + '">' + esc(item.badge) + '</span>');
+  const tk = item.topicKind || inferClientKind(item);
+  const km = kindMeta(tk);
+
+  let statMain = '';
+  let statSub = '';
+  let statCls = '';
+  if (item.riskLevel === 'alert') {
+    statMain = 'Alert';
+    statSub = 'Review';
+    statCls = 'stat-risk';
+  } else if (item.kind === 'radar') {
+    statMain = item.badge || 'Watch';
+    statSub = item.date ? formatShortDate(item.date) : '';
+    statCls = item.badge === 'Adopt' ? 'stat-ok' : (item.badge === 'Trial' ? 'stat-accent' : '');
   } else if (item.metric && item.metric !== 'Release') {
-    metaParts.push('<span class="tabular">' + esc(item.metric) + '</span>');
+    statMain = item.metric.replace(/\s+(stars|downloads|dl|pulls|installs|pts)$/i, function (_m, u) {
+      return u.toLowerCase() === 'upvotes' ? ' ↑' : '';
+    });
+    statSub = item.velocityPerDay >= 20 ? formatCompactVel(item.velocityPerDay) : (item.riskLevel === 'sandbox' ? 'Sandboxed' : (item.date ? formatShortDate(item.date) : ''));
+    statCls = item.velocityPerDay >= 100 || item.riskLevel === 'sandbox' ? 'stat-ok' : '';
+  } else {
+    statMain = 'Release';
+    statSub = item.date ? formatShortDate(item.date) : '';
   }
-  if (item.velocityPerDay >= 50) {
-    metaParts.push('<span class="tabular">+' + Math.round(item.velocityPerDay) + '/day</span>');
-  }
-  if (item.date) metaParts.push(esc(formatShortDate(item.date)));
-  if (item.riskLevel === 'alert') metaParts.push('<span class="meta-risk">Advisory</span>');
-  else if (item.riskLevel === 'sandbox') metaParts.push('<span class="meta-ok">Sandboxed</span>');
 
   const cls = (opts && opts.cls) || 'row-open';
   const saveCls = (opts && opts.saveCls) || 'row-save';
+  const shortT = item.shortTitle || item.title;
 
   return '<article class="feed-row pressable ' + cls + '" data-id="' + esc(item.id) + '">' +
+    '<span class="row-avatar ' + km.tone + '" aria-hidden="true">' + esc(km.code) + '</span>' +
     '<div class="feed-row-main">' +
-      '<h3 class="feed-row-title"><button type="button" class="feed-row-title-btn ' + cls + '" data-id="' + esc(item.id) + '">' + esc(item.title) + '</button></h3>' +
+      '<div class="feed-row-head">' +
+        '<h3 class="feed-row-title"><button type="button" class="feed-row-title-btn ' + cls + '" data-id="' + esc(item.id) + '">' + esc(shortT) + '</button></h3>' +
+        (item.owner ? '<span class="row-owner">' + esc(item.owner) + '</span>' : '') +
+        '<span class="kind-pill ' + km.tone + '">' + esc(tk) + '</span>' +
+      '</div>' +
       (item.desc ? '<p class="feed-row-desc">' + esc(item.desc) + '</p>' : '') +
-      '<div class="feed-row-meta">' + metaParts.join(' · ') + '</div>' +
+      '<div class="feed-row-meta">' +
+        '<span>' + esc(item.source || item.platform) + '</span>' +
+        (item.date && statSub !== formatShortDate(item.date) ? '<span>· ' + esc(formatShortDate(item.date)) + '</span>' : '') +
+      '</div>' +
     '</div>' +
-    '<button type="button" class="btn-icon-quiet feed-row-save pressable ' + saveCls + (saved ? ' saved' : '') + '" data-id="' + esc(item.id) + '" aria-label="' + (saved ? 'Remove bookmark for ' : 'Save ') + esc(item.title) + '" title="' + (saved ? 'Saved' : 'Save') + '">' +
-      icon(saved ? 'bookmarkFill' : 'bookmark') +
-    '</button>' +
+    '<div class="feed-row-right">' +
+      '<div class="row-stat tabular">' +
+        '<div class="row-stat-main ' + statCls + '">' + esc(statMain) + '</div>' +
+        (statSub ? '<div class="row-stat-sub">' + esc(statSub) + '</div>' : '') +
+      '</div>' +
+      '<button type="button" class="btn-icon-quiet feed-row-save pressable ' + saveCls + (saved ? ' saved' : '') + '" data-id="' + esc(item.id) + '" aria-label="' + (saved ? 'Remove bookmark for ' : 'Save ') + esc(item.title) + '" title="' + (saved ? 'Saved' : 'Save') + '">' +
+        icon(saved ? 'bookmarkFill' : 'bookmark') +
+      '</button>' +
+    '</div>' +
   '</article>';
 }

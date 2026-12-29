@@ -1,10 +1,5 @@
-/* View 2: Unified Explore — merges Curated Picks (Radar) + All Discovered behind 1 clean toolbar. */
-function getExploreRefDate() {
-  let maxD = '';
-  RADAR_ITEMS.forEach(r => { const dt = String(r.date || '').slice(0, 10); if (dt > maxD) maxD = dt; });
-  DISC_ITEMS.forEach(d => { const dt = String(d.date || '').slice(0, 10); if (dt > maxD) maxD = dt; });
-  return maxD;
-}
+/* View 2: Fast-Find Explore — Always-visible Topic Chips, Grouped/Flat toggle, and instant Scannable Rows. */
+const KIND_ORDER = ['Harnesses', 'Skills', 'MCP', 'Models', 'Papers', 'Security', 'UI', 'ESP32', 'CLI & SDK', 'Tools'];
 
 function getExploreBasePool() {
   return APP_STATE.explore.scope === 'curated'
@@ -12,80 +7,48 @@ function getExploreBasePool() {
     : DISC_ITEMS.map(d => UNIFIED_MAP[d.id]).filter(Boolean);
 }
 
-function populateExploreSelects() {
-  const pool = getExploreBasePool();
-  const catSel = document.getElementById('exp-cat-select');
-  const cats = ['all'].concat(Array.from(new Set(pool.map(i => i.category).filter(Boolean))).sort());
-  if (cats.indexOf(APP_STATE.explore.category) < 0) APP_STATE.explore.category = 'all';
-  catSel.innerHTML = cats.map(c => '<option value="' + esc(c) + '">' + (c === 'all' ? 'All categories' : esc(c)) + '</option>').join('');
-  catSel.value = APP_STATE.explore.category;
-
-  const platSel = document.getElementById('exp-plat-select');
-  const plats = ['all'].concat(Array.from(new Set(pool.map(i => i.platform).filter(Boolean))).sort());
-  if (plats.indexOf(APP_STATE.explore.platform) < 0) APP_STATE.explore.platform = 'all';
-  platSel.innerHTML = plats.map(p => '<option value="' + esc(p) + '">' + (p === 'all' ? 'All platforms' : esc(p)) + '</option>').join('');
-  platSel.value = APP_STATE.explore.platform;
-
-  const chanSel = document.getElementById('exp-chan-select');
-  const chans = ['all'].concat(Array.from(new Set(pool.map(i => i.source).filter(Boolean))).sort());
-  if (chans.indexOf(APP_STATE.explore.channel) < 0) APP_STATE.explore.channel = 'all';
-  chanSel.innerHTML = chans.map(c => '<option value="' + esc(c) + '">' + (c === 'all' ? 'All sources' : esc(c)) + '</option>').join('');
-  chanSel.value = APP_STATE.explore.channel;
-}
-
 function initExploreControls() {
   document.getElementById('explore-search').addEventListener('input', e => {
     APP_STATE.explore.query = e.target.value;
-    APP_STATE.explore.limit = 30;
+    APP_STATE.explore.limit = 40;
     renderExplore();
   });
   document.querySelectorAll('[data-scope]').forEach(btn => {
     btn.addEventListener('click', () => {
       APP_STATE.explore.scope = btn.dataset.scope;
-      APP_STATE.explore.category = 'all';
-      APP_STATE.explore.platform = 'all';
-      APP_STATE.explore.channel = 'all';
-      APP_STATE.explore.ring = 'all';
-      APP_STATE.explore.limit = 30;
+      APP_STATE.explore.kind = 'All';
+      APP_STATE.explore.riskOnly = false;
+      APP_STATE.explore.limit = 40;
       saveState();
       syncExploreControls();
       renderExplore();
     });
   });
-  document.getElementById('explore-filters-btn').addEventListener('click', () => {
-    APP_STATE.explore.filtersOpen = !APP_STATE.explore.filtersOpen;
-    syncExploreControls();
+  document.getElementById('exp-group-btn').addEventListener('click', () => {
+    APP_STATE.explore.grouped = !APP_STATE.explore.grouped;
+    renderExplore();
+  });
+  document.getElementById('exp-sort-select').addEventListener('change', e => {
+    APP_STATE.explore.sort = e.target.value;
+    saveState();
+    renderExplore();
+  });
+  document.getElementById('exp-saved-btn').addEventListener('click', () => {
+    APP_STATE.explore.savedOnly = !APP_STATE.explore.savedOnly;
+    APP_STATE.explore.limit = 40;
+    renderExplore();
+  });
+  document.getElementById('exp-radar-map-btn').addEventListener('click', () => {
+    APP_STATE.explore.showRadarMap = !APP_STATE.explore.showRadarMap;
+    renderExplore();
+  });
+  document.getElementById('explore-clear-quick').addEventListener('click', resetExploreFilters);
+  document.getElementById('explore-more-btn').addEventListener('click', () => {
+    APP_STATE.explore.limit += 40;
+    renderExplore();
   });
 
-  document.getElementById('exp-cat-select').addEventListener('change', e => { APP_STATE.explore.category = e.target.value; APP_STATE.explore.limit = 30; renderExplore(); });
-  document.getElementById('exp-plat-select').addEventListener('change', e => { APP_STATE.explore.platform = e.target.value; APP_STATE.explore.limit = 30; renderExplore(); });
-  document.getElementById('exp-chan-select').addEventListener('change', e => { APP_STATE.explore.channel = e.target.value; APP_STATE.explore.limit = 30; renderExplore(); });
-  document.getElementById('exp-ring-select').addEventListener('change', e => { APP_STATE.explore.ring = e.target.value; APP_STATE.explore.limit = 30; renderExplore(); });
-  document.getElementById('exp-fresh-select').addEventListener('change', e => { APP_STATE.explore.freshness = e.target.value; APP_STATE.explore.limit = 30; renderExplore(); });
-  document.getElementById('exp-sort-select').addEventListener('change', e => { APP_STATE.explore.sort = e.target.value; saveState(); renderExplore(); });
-
-  document.getElementById('exp-risk-btn').addEventListener('click', () => { APP_STATE.explore.riskOnly = !APP_STATE.explore.riskOnly; APP_STATE.explore.limit = 30; renderExplore(); });
-  document.getElementById('exp-saved-btn').addEventListener('click', () => { APP_STATE.explore.savedOnly = !APP_STATE.explore.savedOnly; APP_STATE.explore.limit = 30; renderExplore(); });
-  document.getElementById('exp-radar-map-btn').addEventListener('click', () => { APP_STATE.explore.showRadarMap = !APP_STATE.explore.showRadarMap; renderExplore(); });
-
-  document.getElementById('exp-reset-btn').addEventListener('click', resetExploreFilters);
-  document.getElementById('explore-clear-quick').addEventListener('click', resetExploreFilters);
-  document.getElementById('explore-more-btn').addEventListener('click', () => { APP_STATE.explore.limit += 30; renderExplore(); });
-
   syncExploreControls();
-}
-
-function countActiveExploreFilters() {
-  const ex = APP_STATE.explore;
-  let n = 0;
-  if (ex.category !== 'all') n++;
-  if (ex.platform !== 'all') n++;
-  if (ex.channel !== 'all') n++;
-  if (ex.ring !== 'all') n++;
-  if (ex.freshness !== 'all') n++;
-  if (ex.riskOnly) n++;
-  if (ex.savedOnly) n++;
-  return n;
 }
 
 function syncExploreControls() {
@@ -94,59 +57,72 @@ function syncExploreControls() {
   document.getElementById('explore-search').value = ex.query;
   document.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('active', b.dataset.scope === ex.scope));
 
-  const fBtn = document.getElementById('explore-filters-btn');
-  const fPanel = document.getElementById('explore-filters-panel');
-  fBtn.setAttribute('aria-expanded', ex.filtersOpen ? 'true' : 'false');
-  fBtn.classList.toggle('btn-active', ex.filtersOpen);
-  fPanel.classList.toggle('hidden', !ex.filtersOpen);
+  const gBtn = document.getElementById('exp-group-btn');
+  gBtn.classList.toggle('active', ex.grouped);
+  gBtn.setAttribute('aria-pressed', ex.grouped ? 'true' : 'false');
+  gBtn.textContent = ex.grouped ? 'Grouped' : 'Flat';
 
-  document.getElementById('exp-plat-wrap').classList.toggle('hidden', isCurated);
-  document.getElementById('exp-chan-wrap').classList.toggle('hidden', isCurated);
-  document.getElementById('exp-ring-wrap').classList.toggle('hidden', !isCurated);
-  document.getElementById('exp-radar-map-btn').classList.toggle('hidden', !isCurated);
-  document.getElementById('exp-radar-map-btn').classList.toggle('active', ex.showRadarMap);
+  const sBtn = document.getElementById('exp-saved-btn');
+  sBtn.classList.toggle('active', ex.savedOnly);
+  sBtn.setAttribute('aria-pressed', ex.savedOnly ? 'true' : 'false');
 
-  document.getElementById('exp-ring-select').value = ex.ring;
-  document.getElementById('exp-fresh-select').value = ex.freshness;
+  const mBtn = document.getElementById('exp-radar-map-btn');
+  mBtn.classList.toggle('hidden', !isCurated);
+  mBtn.classList.toggle('active', ex.showRadarMap);
+  mBtn.setAttribute('aria-pressed', ex.showRadarMap ? 'true' : 'false');
+
   document.getElementById('exp-sort-select').value = ex.sort;
-  document.getElementById('exp-risk-btn').classList.toggle('active', ex.riskOnly);
-  document.getElementById('exp-saved-btn').classList.toggle('active', ex.savedOnly);
-  populateExploreSelects();
 }
 
 function resetExploreFilters() {
   APP_STATE.explore.query = '';
-  APP_STATE.explore.category = 'all';
-  APP_STATE.explore.platform = 'all';
-  APP_STATE.explore.channel = 'all';
-  APP_STATE.explore.ring = 'all';
-  APP_STATE.explore.freshness = 'all';
-  APP_STATE.explore.riskOnly = false;
+  APP_STATE.explore.kind = 'All';
   APP_STATE.explore.savedOnly = false;
-  APP_STATE.explore.limit = 30;
+  APP_STATE.explore.riskOnly = false;
+  APP_STATE.explore.limit = 40;
   syncExploreControls();
   renderExplore();
 }
 
-function filterExploreItems() {
+function renderKindChips(pool) {
+  const counts = {};
+  pool.forEach(it => {
+    const k = it.topicKind || inferClientKind(it);
+    counts[k] = (counts[k] || 0) + 1;
+  });
+  const ordered = KIND_ORDER.filter(k => counts[k]);
+  if (APP_STATE.explore.kind !== 'All' && !counts[APP_STATE.explore.kind]) {
+    APP_STATE.explore.kind = 'All';
+  }
+  const host = document.getElementById('explore-kind-chips');
+  host.innerHTML = ['All'].concat(ordered).map(k => {
+    const active = APP_STATE.explore.kind === k;
+    const cnt = k === 'All' ? pool.length : counts[k];
+    return '<button type="button" class="chip pressable kind-chip' + (active ? ' active' : '') + '" data-kind="' + esc(k) + '">' +
+      esc(k) + '<span class="chip-count tabular">' + cnt + '</span></button>';
+  }).join('');
+  host.querySelectorAll('.kind-chip').forEach(btn => btn.addEventListener('click', () => {
+    APP_STATE.explore.kind = btn.dataset.kind;
+    APP_STATE.explore.riskOnly = btn.dataset.kind === 'Security';
+    APP_STATE.explore.limit = 40;
+    renderExplore();
+  }));
+}
+
+function filterExploreItems(pool) {
   const ex = APP_STATE.explore;
   const q = ex.query.trim().toLowerCase();
-  const refDate = getExploreRefDate();
-  const maxDays = ex.freshness !== 'all' ? Number(ex.freshness) : 0;
 
-  const list = getExploreBasePool().filter(it => {
-    if (ex.category !== 'all' && it.category !== ex.category) return false;
-    if (ex.scope === 'all' && ex.platform !== 'all' && it.platform !== ex.platform) return false;
-    if (ex.scope === 'all' && ex.channel !== 'all' && it.source !== ex.channel) return false;
-    if (ex.scope === 'curated' && ex.ring !== 'all' && it.badge !== ex.ring) return false;
-    if (maxDays > 0 && daysSince(it.date, refDate) > maxDays) return false;
-    if (ex.riskOnly && it.riskLevel !== 'alert') return false;
+  const list = pool.filter(it => {
+    const k = it.topicKind || inferClientKind(it);
+    if (ex.kind !== 'All' && k !== ex.kind) return false;
+    if (ex.riskOnly && it.riskLevel !== 'alert' && k !== 'Security') return false;
     if (ex.savedOnly) {
       const st = getItemStatus(it.id);
       if (!st || st === 'skip') return false;
     }
     if (q) {
-      const hay = (it.title + ' ' + it.desc + ' ' + it.source + ' ' + it.category + ' ' + it.platform + ' ' + (it.installCmd || '')).toLowerCase();
+      const hay = (it.title + ' ' + it.owner + ' ' + it.desc + ' ' + it.source + ' ' + k + ' ' + it.category + ' ' + (it.installCmd || '')).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -154,7 +130,8 @@ function filterExploreItems() {
 
   list.sort((a, b) => {
     if (ex.sort === 'date') return String(b.date || '').localeCompare(String(a.date || '')) || (b.signalScore || 0) - (a.signalScore || 0);
-    if (ex.sort === 'name') return String(a.title || '').localeCompare(String(b.title || ''));
+    if (ex.sort === 'fast') return (b.velocityPerDay || 0) - (a.velocityPerDay || 0) || (b.signalScore || 0) - (a.signalScore || 0);
+    if (ex.sort === 'name') return String(a.shortTitle || a.title || '').localeCompare(String(b.shortTitle || b.title || ''));
     return (b.signalScore || 0) - (a.signalScore || 0) || String(b.date || '').localeCompare(String(a.date || ''));
   });
   return list;
@@ -163,15 +140,16 @@ function filterExploreItems() {
 function renderExplore() {
   syncExploreControls();
   const ex = APP_STATE.explore;
-  const activeCount = countActiveExploreFilters();
-  document.getElementById('filters-active-dot').classList.toggle('hidden', activeCount === 0);
-  document.getElementById('explore-clear-quick').classList.toggle('hidden', activeCount === 0 && !ex.query.trim());
+  const pool = getExploreBasePool();
+  renderKindChips(pool);
 
-  const all = filterExploreItems();
+  const hasFilter = ex.kind !== 'All' || ex.savedOnly || ex.riskOnly || !!ex.query.trim();
+  document.getElementById('explore-clear-quick').classList.toggle('hidden', !hasFilter);
+
+  const all = filterExploreItems(pool);
   const visible = all.slice(0, ex.limit);
   const ctxIds = all.map(i => i.id);
 
-  // Optional concentric Radar quadrant map inside Curated mode
   const mapWrap = document.getElementById('radar-map-wrap');
   const showMap = ex.scope === 'curated' && ex.showRadarMap;
   mapWrap.classList.toggle('hidden', !showMap);
@@ -186,19 +164,38 @@ function renderExplore() {
   const moreWrap = document.getElementById('explore-more-wrap');
 
   if (!all.length) {
-    host.innerHTML = '<div class="empty-state"><div>No items match your search or filters.</div>' +
+    host.innerHTML = '<div class="empty-state"><div>No items match your current filter.</div>' +
       '<button type="button" class="btn pressable" id="exp-empty-reset">Reset filters</button></div>';
     document.getElementById('exp-empty-reset').addEventListener('click', resetExploreFilters);
     moreWrap.classList.add('hidden');
     return;
   }
 
-  host.innerHTML = visible.map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save' })).join('');
+  if (ex.grouped && ex.kind === 'All' && !ex.query.trim() && ex.sort === 'smart') {
+    const groups = {};
+    visible.forEach(it => {
+      const k = it.topicKind || inferClientKind(it);
+      (groups[k] = groups[k] || []).push(it);
+    });
+    const gKeys = KIND_ORDER.filter(k => groups[k]);
+    host.innerHTML = gKeys.map(k =>
+      '<div class="group-block">' +
+        '<div class="group-head"><span>' + esc(k) + '</span><span class="tabular">' + groups[k].length + '</span></div>' +
+        '<div class="feed-list">' +
+          groups[k].map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save' })).join('') +
+        '</div>' +
+      '</div>'
+    ).join('');
+  } else {
+    host.innerHTML = '<div class="feed-list">' +
+      visible.map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save' })).join('') +
+    '</div>';
+  }
 
   const remaining = all.length - visible.length;
   moreWrap.classList.toggle('hidden', remaining <= 0);
   if (remaining > 0) {
-    document.getElementById('explore-more-btn').textContent = 'Show ' + Math.min(30, remaining) + ' more (' + remaining + ' left)';
+    document.getElementById('explore-more-btn').textContent = 'Show ' + Math.min(40, remaining) + ' more (' + remaining + ' left)';
   }
 
   host.querySelectorAll('.exp-save').forEach(b => b.addEventListener('click', e => {

@@ -204,7 +204,7 @@ def _clean_display_title(title: str) -> str:
 
 
 def _clean_summary(desc: str) -> str:
-    """Remove noisy boilerplate prefixes from auto-ingested summaries."""
+    """Remove noisy boilerplate prefixes, invite URLs, :shortcodes:, and raw emojis from summaries."""
     s = str(desc or "").strip()
     if not s:
         return ""
@@ -213,7 +213,46 @@ def _clean_summary(desc: str) -> str:
     if re.match(r"^release:\s*v?\d+\.\d+", s, re.I):
         return ""
     s = re.sub(r"^Packages\s+Package\s+Version\s+Registry\s+In\s+this\s+release\s*", "", s, flags=re.I).strip()
+    # Strip trailing Discord / Twitter / X / Telegram invite blocks & bare URLs
+    s = re.sub(r"\s*(?:Discord|Twitter|X|Telegram|Join(?:\s+here)?|Follow(?:\s+here)?)\s*:\s*https?://\S+", "", s, flags=re.I)
+    s = re.sub(r"https?://\S+", "", s)
+    # Strip GitHub :shortcode: tokens and raw emoji pictographs
+    s = re.sub(r":[a-z0-9_+-]{2,24}:", "", s, flags=re.I)
+    s = EMOJI_RE.sub("", s)
+    s = re.sub(r"\s+", " ", s).strip(" ·—-|:,")
     return s
+
+
+def _infer_kind(item: Dict[str, Any]) -> str:
+    """Assign a crisp, scannable kind label (Skills, MCP, Models, Harnesses, Papers, Security, UI, CLI)."""
+    if item.get("riskLevel") == "alert" or item.get("alert"):
+        return "Security"
+    hay = f"{item.get('title', '')} {item.get('desc', '')} {item.get('channel', '')} {item.get('category', '')}".lower()
+    if re.search(r"\b(papers?|arxiv|hf daily|benchmarks?|bench|evals?)\b", hay):
+        return "Papers"
+    if re.search(r"\b(skills?|skills\.sh|clawhub|allagentskills|prompts?)\b", hay):
+        return "Skills"
+    if re.search(r"\b(mcp|docker hub mcp|a2a|ag-ui|webmcp|protocols?)\b", hay):
+        return "MCP"
+    if re.search(r"\b(harness(?:es)?|claude code|codex|antigravity|opencode|cursor|swarms?|subagents?)\b", hay):
+        return "Harnesses"
+    if re.search(r"\b(openrouter|models?|glm-|kimi|gemini|opus|sonnet|gpt-|llama|ollama|qwen|mistral)\b", hay):
+        return "Models"
+    if re.search(r"\b(frontend|ui |css|tailwind|design|react|browser|playwright|stagehand)\b", hay):
+        return "UI"
+    if re.search(r"\b(esp32|esp-idf|firmware|embedded|xtensa)\b", hay):
+        return "ESP32"
+    if re.search(r"\b(sdk|crate|rust|python|npm|pypi|homebrew|cli|extension|vsx)\b", hay):
+        return "CLI & SDK"
+    return "Tools"
+
+
+def _split_owner_repo(title: str) -> Tuple[str, str]:
+    """Split 'owner/repo' titles into (shortTitle, owner) for faster visual scanning."""
+    m = re.match(r"^([A-Za-z0-9_.-]{2,36})/([A-Za-z0-9_.-]{2,64})$", str(title or "").strip())
+    if m:
+        return m.group(2), m.group(1)
+    return str(title or "").strip(), ""
 
 
 def enrich_discovery_items(items: List[Dict[str, Any]], ref_date: Optional[str] = None) -> None:
@@ -251,11 +290,15 @@ def enrich_discovery_items(items: List[Dict[str, Any]], ref_date: Optional[str] 
 
         item["platform"] = _infer_platform(item)
         item["title"] = _clean_display_title(str(item.get("title") or ""))
+        short_t, owner = _split_owner_repo(item["title"])
+        item["shortTitle"] = short_t
+        item["owner"] = owner
         item["desc"] = _clean_summary(str(item.get("desc") or ""))
         item["metricValue"] = val
         item["metricUnit"] = unit
         item["velocityPerDay"] = round(vel, 1)
         item["riskLevel"] = _classify_risk(item)
+        item["kind"] = _infer_kind(item)
 
         if unit != "date" and val > 0:
             item["metricFormatted"] = f"{_format_compact(val)} {unit}"
@@ -373,6 +416,8 @@ def merge_snapshot_discovery_items(
         url = (item.get("url") or "").strip()
         title = (item.get("title") or "").strip()
         if not title or not url:
+            continue
+        if re.search(r"(free-programming-books|freecodecamp|build-your-own-x|developer-roadmap|public-apis|coding-interview-university)", f"{title} {url}", re.I):
             continue
         nu = _norm_url(url)
         nt = title.lower()

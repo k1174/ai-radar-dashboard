@@ -52,72 +52,36 @@
         <div id="today-root" class="view-stack"></div>
       </section>
 
-      <!-- VIEW 2: EXPLORE (Unified Curated Radar + All Discovery) -->
+      <!-- VIEW 2: EXPLORE (Unified Curated Radar + All Discovery — Fast Scan) -->
       <section id="view-explore" role="tabpanel" aria-labelledby="tab-explore" class="view-section reading-col hidden">
         <div class="explore-bar">
           <div class="search-inline">
             <span id="explore-search-ico" class="ico-slot muted-ico" aria-hidden="true"></span>
-            <input id="explore-search" type="search" placeholder="Search skills, MCP, models, papers..." aria-label="Search explore items" />
+            <input id="explore-search" type="search" placeholder="Find skills, MCP, models, papers..." aria-label="Search explore items" />
           </div>
           <div class="segmented" role="group" aria-label="Explore scope">
             <button id="scope-curated" type="button" data-scope="curated" class="seg-btn active pressable">Curated</button>
             <button id="scope-all" type="button" data-scope="all" class="seg-btn pressable">All</button>
           </div>
-          <button id="explore-filters-btn" type="button" class="btn pressable" aria-expanded="false" aria-controls="explore-filters-panel">
-            Filters <span id="filters-active-dot" class="active-dot hidden" aria-hidden="true"></span>
-          </button>
         </div>
 
-        <!-- Progressive Disclosure Filters Panel (Hidden by Default) -->
-        <div id="explore-filters-panel" class="filters-drawer hidden">
-          <div class="filters-grid">
-            <label class="filter-field">
-              <span>Category</span>
-              <select id="exp-cat-select" class="select-ctrl"></select>
-            </label>
-            <label class="filter-field" id="exp-plat-wrap">
-              <span>Platform</span>
-              <select id="exp-plat-select" class="select-ctrl"></select>
-            </label>
-            <label class="filter-field" id="exp-chan-wrap">
-              <span>Source</span>
-              <select id="exp-chan-select" class="select-ctrl"></select>
-            </label>
-            <label class="filter-field" id="exp-ring-wrap">
-              <span>Ring</span>
-              <select id="exp-ring-select" class="select-ctrl">
-                <option value="all">All rings</option>
-                <option value="Adopt">Adopt</option>
-                <option value="Trial">Trial</option>
-                <option value="Assess">Assess</option>
-                <option value="Watch">Watch</option>
-              </select>
-            </label>
-            <label class="filter-field">
-              <span>Freshness</span>
-              <select id="exp-fresh-select" class="select-ctrl">
-                <option value="all">Any time</option>
-                <option value="2">Last 48 hours</option>
-                <option value="7">Last 7 days</option>
-                <option value="30">Last 30 days</option>
-              </select>
-            </label>
-            <label class="filter-field">
-              <span>Sort</span>
-              <select id="exp-sort-select" class="select-ctrl">
-                <option value="smart">Recommended</option>
-                <option value="date">Newest</option>
-                <option value="name">Name (A–Z)</option>
-              </select>
-            </label>
-          </div>
-          <div class="filters-foot">
-            <div class="filters-toggles">
-              <button id="exp-risk-btn" type="button" class="chip pressable">Alerts only</button>
-              <button id="exp-saved-btn" type="button" class="chip pressable">Saved only</button>
-              <button id="exp-radar-map-btn" type="button" class="chip pressable hidden">Show quadrant map</button>
-            </div>
-            <button id="exp-reset-btn" type="button" class="link-btn pressable">Reset filters</button>
+        <!-- Always-Visible 1-Click Topic Chips -->
+        <div id="explore-kind-chips" class="chip-strip" role="group" aria-label="Filter by topic"></div>
+
+        <!-- Compact View / Sort / Quick Filter Bar (Zero Orphan Dropdowns) -->
+        <div class="explore-meta-bar">
+          <span id="explore-status" class="status-text tabular" aria-live="polite"></span>
+          <div class="explore-meta-actions">
+            <button id="exp-group-btn" type="button" class="mini-ctrl pressable" aria-pressed="true">Grouped</button>
+            <select id="exp-sort-select" class="mini-select" aria-label="Sort items">
+              <option value="smart">Best</option>
+              <option value="date">Newest</option>
+              <option value="fast">Rising</option>
+              <option value="name">A–Z</option>
+            </select>
+            <button id="exp-saved-btn" type="button" class="mini-ctrl pressable" aria-pressed="false">Saved</button>
+            <button id="exp-radar-map-btn" type="button" class="mini-ctrl pressable hidden" aria-pressed="false">Map</button>
+            <button id="explore-clear-quick" type="button" class="link-btn pressable hidden">Reset</button>
           </div>
         </div>
 
@@ -126,12 +90,7 @@
           <div id="radar-legend" class="radar-legend"></div>
         </div>
 
-        <div class="results-line">
-          <span id="explore-status" class="status-text tabular" aria-live="polite"></span>
-          <button id="explore-clear-quick" type="button" class="link-btn pressable hidden">Clear filters</button>
-        </div>
-
-        <div id="explore-list-host" class="feed-list"></div>
+        <div id="explore-list-host" class="explore-groups"></div>
 
         <div id="explore-more-wrap" class="more-wrap hidden">
           <button id="explore-more-btn" type="button" class="btn pressable">Show more</button>

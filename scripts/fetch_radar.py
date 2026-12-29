@@ -762,15 +762,29 @@ def parse_gitlab_top(projects: List[Dict[str, Any]], limit: int = 5) -> List[Dic
     return out
 
 
+_AI_DEV_RE = re.compile(
+    r"\b("
+    r"ai|agent|agentic|agents|llm|llms|mcp|skill|skills|plugin|plugins|"
+    r"harness|harnesses|prompt|prompts|eval|evals|benchmark|benchmarks|"
+    r"rag|embedding|embeddings|inference|fine-tun|lora|gguf|ollama|vllm|"
+    r"copilot|subagent|multimodal|reasoning|a2a|ag-ui|webmcp|"
+    r"playwright|puppeteer|browser-use|stagehand|devtool|lsp|ast|"
+    r"workflow|automation|sandbox|codex|claude|gemini|openai|anthropic"
+    r")\b",
+    re.I,
+)
+_EVERGREEN_EXCLUDE_RE = re.compile(
+    r"(free-programming-books|freecodecamp|build-your-own-x|developer-roadmap|public-apis|coding-interview-university)",
+    re.I,
+)
+
+
 def _is_ai_dev_repo(full_name: str, desc: str, topics: Optional[List[str]] = None) -> bool:
-    """Filter tool-agnostic velocity hits to AI/agent/developer-tool relevance."""
-    hay = f"{full_name} {desc} {' '.join(topics or [])}".lower()
-    signals = (
-        "ai", "agent", "llm", "mcp", "skill", "plugin", "model", "prompt",
-        "code", "coding", "cli", "eval", "rag", "embedding", "browser",
-        "automation", "benchmark", "inference", "local", "workflow",
-    )
-    return any(s in hay for s in signals)
+    """Filter tool-agnostic velocity hits to AI/agent/dev-tool relevance using word boundaries."""
+    if _EVERGREEN_EXCLUDE_RE.search(full_name or ""):
+        return False
+    hay = f"{full_name} {desc} {' '.join(topics or [])}"
+    return bool(_AI_DEV_RE.search(hay))
 
 
 def parse_github_code_search(payload: Dict[str, Any]) -> List[Dict[str, str]]:
