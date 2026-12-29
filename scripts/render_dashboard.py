@@ -299,6 +299,9 @@ def enrich_discovery_items(items: List[Dict[str, Any]], ref_date: Optional[str] 
         item["velocityPerDay"] = round(vel, 1)
         item["riskLevel"] = _classify_risk(item)
         item["kind"] = _infer_kind(item)
+        # Keep raw category consistent with the crisp scannable taxonomy when legacy bucket is generic
+        if str(item.get("category") or "").strip().lower() in ("", "engineering & perf", "docs & utilities"):
+            item["category"] = item["kind"]
 
         if unit != "date" and val > 0:
             item["metricFormatted"] = f"{_format_compact(val)} {unit}"

@@ -315,10 +315,12 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 13px 8px;
+  padding: 13px 10px;
   border-bottom: 1px solid var(--border);
   cursor: pointer;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   border-radius: 8px;
 }
 .row-avatar {
@@ -506,9 +508,9 @@
   padding: 0 4px 6px;
 }
 @media (max-width: 639px) {
-  .feed-row { gap: 10px; padding: 12px 4px; }
+  .feed-row { gap: 10px; padding: 12px 6px; }
   .feed-row-desc { -webkit-line-clamp: 2; max-height: calc(1.42em * 2); }
-  .row-stat { min-width: auto; }
+  .row-stat { min-width: 48px; }
   .feed-row-save { display: none; }
 }
 

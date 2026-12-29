@@ -42,7 +42,7 @@ function refreshActiveView() {
 
 function jumpToAlerts() {
   APP_STATE.explore.scope = 'all';
-  APP_STATE.explore.kind = 'Security';
+  APP_STATE.explore.kind = 'All';
   APP_STATE.explore.savedOnly = false;
   APP_STATE.explore.riskOnly = true;
   APP_STATE.explore.query = '';

@@ -1,5 +1,10 @@
-/* View 2: Fast-Find Explore — Always-visible Topic Chips, Grouped/Flat toggle, and instant Scannable Rows. */
-const KIND_ORDER = ['Harnesses', 'Skills', 'MCP', 'Models', 'Papers', 'Security', 'UI', 'ESP32', 'CLI & SDK', 'Tools'];
+/* View 2: Fast-Find Explore — Real Categories (Curated & All), Always-Visible Chips, Real Grouping Under Any Sort. */
+const KIND_ORDER = [
+  'Models', 'Harnesses', 'Protocols', 'Agent Infra', 'MCP & Tools', 'MCP',
+  'SDKs', 'Skills & Discovery', 'Skills', 'Local Models', 'Evals', 'Papers',
+  'Security & Safety', 'Security', 'Embedded (ESP32)', 'ESP32', 'Web & UI', 'UI',
+  'CLI & SDK', 'Tools'
+];
 
 function getExploreBasePool() {
   return APP_STATE.explore.scope === 'curated'
@@ -84,13 +89,24 @@ function resetExploreFilters() {
   renderExplore();
 }
 
+function sortCategories(cats) {
+  return cats.slice().sort((a, b) => {
+    const ia = KIND_ORDER.indexOf(a);
+    const ib = KIND_ORDER.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b);
+  });
+}
+
 function renderKindChips(pool) {
   const counts = {};
   pool.forEach(it => {
-    const k = it.topicKind || inferClientKind(it);
+    const k = it.topicKind || it.category || 'Tools';
     counts[k] = (counts[k] || 0) + 1;
   });
-  const ordered = KIND_ORDER.filter(k => counts[k]);
+  const ordered = sortCategories(Object.keys(counts));
   if (APP_STATE.explore.kind !== 'All' && !counts[APP_STATE.explore.kind]) {
     APP_STATE.explore.kind = 'All';
   }
@@ -103,7 +119,7 @@ function renderKindChips(pool) {
   }).join('');
   host.querySelectorAll('.kind-chip').forEach(btn => btn.addEventListener('click', () => {
     APP_STATE.explore.kind = btn.dataset.kind;
-    APP_STATE.explore.riskOnly = btn.dataset.kind === 'Security';
+    APP_STATE.explore.riskOnly = false;
     APP_STATE.explore.limit = 40;
     renderExplore();
   }));
@@ -114,9 +130,9 @@ function filterExploreItems(pool) {
   const q = ex.query.trim().toLowerCase();
 
   const list = pool.filter(it => {
-    const k = it.topicKind || inferClientKind(it);
+    const k = it.topicKind || it.category || 'Tools';
     if (ex.kind !== 'All' && k !== ex.kind) return false;
-    if (ex.riskOnly && it.riskLevel !== 'alert' && k !== 'Security') return false;
+    if (ex.riskOnly && it.riskLevel !== 'alert' && k.indexOf('Security') < 0) return false;
     if (ex.savedOnly) {
       const st = getItemStatus(it.id);
       if (!st || st === 'skip') return false;
@@ -171,24 +187,26 @@ function renderExplore() {
     return;
   }
 
-  if (ex.grouped && ex.kind === 'All' && !ex.query.trim() && ex.sort === 'smart') {
+  // Respect Grouped toggle under ANY sort order (unless filtered to a single category or searching)
+  const useGroups = ex.grouped && ex.kind === 'All' && !ex.query.trim();
+  if (useGroups) {
     const groups = {};
     visible.forEach(it => {
-      const k = it.topicKind || inferClientKind(it);
+      const k = it.topicKind || it.category || 'Tools';
       (groups[k] = groups[k] || []).push(it);
     });
-    const gKeys = KIND_ORDER.filter(k => groups[k]);
+    const gKeys = sortCategories(Object.keys(groups));
     host.innerHTML = gKeys.map(k =>
       '<div class="group-block">' +
         '<div class="group-head"><span>' + esc(k) + '</span><span class="tabular">' + groups[k].length + '</span></div>' +
         '<div class="feed-list">' +
-          groups[k].map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save' })).join('') +
+          groups[k].map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save', inGroup: true })).join('') +
         '</div>' +
       '</div>'
     ).join('');
   } else {
     host.innerHTML = '<div class="feed-list">' +
-      visible.map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save' })).join('') +
+      visible.map(it => renderCleanRow(it, { cls: 'exp-open', saveCls: 'exp-save', inGroup: ex.kind !== 'All' })).join('') +
     '</div>';
   }
 

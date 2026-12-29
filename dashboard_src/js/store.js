@@ -136,47 +136,29 @@ function toggleCompare(id) {
   renderCompareTray();
 }
 
-function inferClientKind(item) {
-  if (item.riskLevel === 'alert' || item.alert) return 'Security';
-  if (item.kind && ['Skills', 'MCP', 'Harnesses', 'Models', 'Papers', 'Security', 'UI', 'ESP32', 'CLI & SDK', 'Tools'].indexOf(item.kind) >= 0) {
-    return item.kind;
-  }
-  const hay = ((item.title || '') + ' ' + (item.category || '') + ' ' + (item.source || '')).toLowerCase();
-  if (/security|safety|alert|advisory/.test(hay)) return 'Security';
-  if (/paper|arxiv|eval|bench/.test(hay)) return 'Papers';
-  if (/skill|clawhub/.test(hay)) return 'Skills';
-  if (/mcp|protocol|a2a|ag-ui|webmcp/.test(hay)) return 'MCP';
-  if (/harness|claude code|codex|antigravity|opencode|cursor/.test(hay)) return 'Harnesses';
-  if (/model|ollama|openrouter|gemini|opus|sonnet|gpt-|kimi/.test(hay)) return 'Models';
-  if (/web|ui|frontend|browser|playwright|stagehand/.test(hay)) return 'UI';
-  if (/esp32|embedded|firmware/.test(hay)) return 'ESP32';
-  if (/sdk|cli|crate|npm|homebrew|vsx/.test(hay)) return 'CLI & SDK';
-  return 'Tools';
-}
-
-function kindMeta(kind) {
-  switch (kind) {
-    case 'Skills': return { code: 'SK', tone: 'tone-skills' };
-    case 'MCP': return { code: 'MC', tone: 'tone-mcp' };
-    case 'Harnesses': return { code: 'CL', tone: 'tone-harnesses' };
-    case 'Models': return { code: 'MD', tone: 'tone-models' };
-    case 'Papers': return { code: 'PA', tone: 'tone-papers' };
-    case 'Security': return { code: '!', tone: 'tone-security' };
-    case 'UI': return { code: 'UI', tone: 'tone-ui' };
-    case 'ESP32': return { code: 'HW', tone: 'tone-cli' };
-    default: return { code: 'TL', tone: 'tone-cli' };
-  }
+function categoryMeta(cat) {
+  const c = String(cat || '').toLowerCase();
+  if (c.indexOf('security') >= 0) return { ico: 'alert', tone: 'tone-security' };
+  if (c.indexOf('skill') >= 0) return { ico: 'catSkill', tone: 'tone-skills' };
+  if (c.indexOf('protocol') >= 0) return { ico: 'catProto', tone: 'tone-mcp' };
+  if (c.indexOf('mcp') >= 0) return { ico: 'catMcp', tone: 'tone-mcp' };
+  if (c.indexOf('harness') >= 0) return { ico: 'catHarness', tone: 'tone-harnesses' };
+  if (c.indexOf('model') >= 0) return { ico: 'catModel', tone: 'tone-models' };
+  if (c.indexOf('eval') >= 0) return { ico: 'catEval', tone: 'tone-papers' };
+  if (c.indexOf('paper') >= 0) return { ico: 'catPaper', tone: 'tone-papers' };
+  if (c.indexOf('ui') >= 0 || c.indexOf('web') >= 0 || c.indexOf('frontend') >= 0) return { ico: 'catUi', tone: 'tone-ui' };
+  if (c.indexOf('esp32') >= 0 || c.indexOf('embedded') >= 0) return { ico: 'catChip', tone: 'tone-cli' };
+  if (c.indexOf('sdk') >= 0 || c.indexOf('infra') >= 0 || c.indexOf('cli') >= 0) return { ico: 'catSdk', tone: 'tone-cli' };
+  return { ico: 'catSdk', tone: 'tone-cli' };
 }
 
 function normalizeUnified(kind, item) {
   if (kind === 'radar') {
-    const inferred = inferClientKind({
-      riskLevel: item.category === 'Security & Safety' ? 'alert' : 'clean',
-      title: item.title, category: item.category, source: item.source
-    });
+    // Preserve REAL curated category from dashboard_data.json (never overwrite Models with Harnesses!)
+    const realCat = String(item.category || 'Tools').trim();
     return {
       kind: 'radar',
-      topicKind: inferred,
+      topicKind: realCat,
       id: item.id,
       title: item.title || 'Untitled',
       shortTitle: item.title || 'Untitled',
@@ -185,7 +167,7 @@ function normalizeUnified(kind, item) {
       date: String(item.date || ''),
       source: item.source || item.quadrant || 'Radar',
       platform: item.quadrant || 'Curated',
-      category: item.category || 'General',
+      category: realCat,
       badge: item.ring || 'Watch',
       metric: item.metric || '',
       signalScore: item.ring === 'Adopt' ? 92 : item.ring === 'Trial' ? 84 : 74,
@@ -196,14 +178,14 @@ function normalizeUnified(kind, item) {
       installCmd: '',
       flags: item.confidence ? [item.confidence] : [],
       clusterLinks: Array.isArray(item.cluster_links) ? item.cluster_links : [],
-      riskLevel: item.category === 'Security & Safety' ? 'alert' : 'clean',
+      riskLevel: realCat === 'Security & Safety' ? 'alert' : 'clean',
       raw: item
     };
   }
-  const inferred = inferClientKind(item);
+  const discCat = String(item.kind || item.category || 'Tools').trim();
   return {
     kind: 'discovery',
-    topicKind: inferred,
+    topicKind: discCat,
     id: item.id,
     title: item.title || 'Untitled',
     shortTitle: item.shortTitle || item.title || 'Untitled',
@@ -212,7 +194,7 @@ function normalizeUnified(kind, item) {
     date: String(item.date || ''),
     source: item.channel || item.platform || 'Discovery',
     platform: item.platform || 'Packages & Code',
-    category: item.category || 'General',
+    category: discCat,
     badge: item.metricFormatted || '',
     metric: item.metricFormatted || '',
     signalScore: typeof item.signalScore === 'number' ? item.signalScore : 0,
@@ -326,12 +308,13 @@ function formatCompactVel(v) {
   return '+' + Math.round(v) + '/d';
 }
 
-/* Scannable 3-lane Type-Anchor Row (Icon | Title + Pill + 1-line summary | Metric/Status) */
+/* Scannable 3-lane Type-Anchor Row (SVG Icon | Title + non-redundant Category + 1-line summary | Metric/Status) */
 function renderCleanRow(item, opts) {
   const st = getItemStatus(item.id);
   const saved = st && st !== 'skip';
-  const tk = item.topicKind || inferClientKind(item);
-  const km = kindMeta(tk);
+  const tk = item.topicKind || item.category || 'Tools';
+  const km = categoryMeta(tk);
+  const hidePill = !!(opts && opts.inGroup);
 
   let statMain = '';
   let statSub = '';
@@ -359,18 +342,23 @@ function renderCleanRow(item, opts) {
   const saveCls = (opts && opts.saveCls) || 'row-save';
   const shortT = item.shortTitle || item.title;
 
+  // Avoid repeating "Skills" in source line when pill already says Skills
+  const srcText = String(item.source || item.platform || '');
+  const showSrc = srcText && (hidePill ? true : srcText.toLowerCase() !== tk.toLowerCase());
+  const cleanSrc = showSrc ? srcText.replace(/^Rising\s+Skills$/i, 'GitHub').replace(/^Rising\s+MCP$/i, 'GitHub') : '';
+
   return '<article class="feed-row pressable ' + cls + '" data-id="' + esc(item.id) + '">' +
-    '<span class="row-avatar ' + km.tone + '" aria-hidden="true">' + esc(km.code) + '</span>' +
+    '<span class="row-avatar ' + km.tone + '" aria-hidden="true">' + icon(km.ico) + '</span>' +
     '<div class="feed-row-main">' +
       '<div class="feed-row-head">' +
         '<h3 class="feed-row-title"><button type="button" class="feed-row-title-btn ' + cls + '" data-id="' + esc(item.id) + '">' + esc(shortT) + '</button></h3>' +
         (item.owner ? '<span class="row-owner">' + esc(item.owner) + '</span>' : '') +
-        '<span class="kind-pill ' + km.tone + '">' + esc(tk) + '</span>' +
+        (!hidePill ? '<span class="kind-pill ' + km.tone + '">' + esc(tk) + '</span>' : '') +
       '</div>' +
       (item.desc ? '<p class="feed-row-desc">' + esc(item.desc) + '</p>' : '') +
       '<div class="feed-row-meta">' +
-        '<span>' + esc(item.source || item.platform) + '</span>' +
-        (item.date && statSub !== formatShortDate(item.date) ? '<span>· ' + esc(formatShortDate(item.date)) + '</span>' : '') +
+        (cleanSrc ? '<span>' + esc(cleanSrc) + '</span>' : '') +
+        (item.date && statSub !== formatShortDate(item.date) ? '<span>' + (cleanSrc ? '· ' : '') + esc(formatShortDate(item.date)) + '</span>' : '') +
       '</div>' +
     '</div>' +
     '<div class="feed-row-right">' +
