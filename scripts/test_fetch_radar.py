@@ -308,6 +308,99 @@ class AuditAgentsTests(unittest.TestCase):
         self.assertEqual(data["discovery_items"][2]["platform"], "MCP & Containers")
         self.assertIn("Cosign Sandbox", data["discovery_items"][2]["flags"])
 
+    def test_enrich_discovery_items_normalizes_units_and_smart_rank(self) -> None:
+        import render_dashboard as rd  # noqa: E402
+
+        items = [
+            {
+                "id": "d-dl",
+                "title": "Mega Extension (72,607,376 downloads)",
+                "metricLabel": "72,607,376 dl",
+                "metricVal": 72607376,
+                "date": "2026-12-20",
+                "flags": ["Live Feed"],
+            },
+            {
+                "id": "d-paper",
+                "title": "WebsiteBench (190 upvotes)",
+                "metricLabel": "190 upvotes",
+                "metricVal": 190,
+                "date": "2026-12-29",
+                "flags": ["HF Paper"],
+            },
+            {
+                "id": "snap-2026-12-29-0-gh",
+                "title": "Leonxlnx/taste-skill (134,757 stars, 431.3/day)",
+                "metricLabel": "134,757 stars",
+                "metricVal": 134757,
+                "date": "2026-12-28",
+                "flags": ["Verify SKILL.md"],
+            },
+            {
+                "id": "d-sec",
+                "title": "4k malicious agent skills",
+                "metricLabel": "334 pts",
+                "metricVal": 334,
+                "date": "2026-12-21",
+                "flags": ["Security Alert"],
+                "alert": True,
+            },
+        ]
+        rd.enrich_discovery_items(items, ref_date="2026-12-29")
+        self.assertEqual(items[0]["metricUnit"], "dl")
+        self.assertEqual(items[0]["metricFormatted"], "73M dl")
+        self.assertEqual(items[1]["metricUnit"], "upvotes")
+        self.assertEqual(items[1]["metricFormatted"], "190 upvotes")
+        self.assertEqual(items[1]["title"], "WebsiteBench")
+        self.assertEqual(items[2]["title"], "Leonxlnx/taste-skill")
+        self.assertEqual(items[2]["platform"], "Packages & Code")
+        # High-upvote fresh paper should stay competitive with a 72M-download extension
+        self.assertGreaterEqual(items[1]["signalScore"], 80)
+        self.assertEqual(items[2]["velocityPerDay"], 431.3)
+        self.assertEqual(items[2]["riskLevel"], "verify")
+        self.assertEqual(items[2]["origin"], "snapshot")
+        self.assertEqual(items[3]["riskLevel"], "alert")
+        self.assertGreaterEqual(items[3]["signalScore"], 92)
+        self.assertEqual(rd._clean_summary("Auto-ingested from GH (2026-12-29 snapshot)."), "")
+        self.assertEqual(rd._clean_summary("release: v2.7.0"), "")
+        self.assertEqual(rd._infer_platform({"channel": "HN Signals"}), "Community & Launches")
+        self.assertEqual(rd._infer_platform({"channel": "skills.sh"}), "Skill Registries")
+
+    def test_snapshot_deltas_and_safe_audit_and_bundle_guards(self) -> None:
+        import render_dashboard as rd  # noqa: E402
+
+        snaps = [
+            {
+                "date": "2026-12-29",
+                "total_sources": 2,
+                "new_count": 2,
+                "error_count": 0,
+                "items": [
+                    {"source_name": "OpenCode Releases", "category": "harnesses", "title": "v2.7.0", "url": "https://example.com/oc", "published": "2026-12-29T01:00:00Z"},
+                    {"source_name": "MCP Servers", "category": "standards_tools", "title": "mcp-server-git vulnerability fix", "url": "https://example.com/sec", "published": "2026-12-25T01:00:00Z"},
+                ],
+            }
+        ]
+        disc = [{"id": "snap-oc", "url": "https://example.com/oc/"}]
+        deltas = rd.compute_snapshot_deltas(snaps, disc)
+        self.assertEqual(len(deltas), 1)
+        labels = [g["label"] for g in deltas[0]["groups"]]
+        self.assertEqual(labels[0], "Security")
+        self.assertIn("Harnesses", labels)
+        self.assertEqual(deltas[0]["groups"][1]["items"][0]["matched_id"], "snap-oc")
+        self.assertEqual(deltas[0]["groups"][1]["items"][0]["title"], "OpenCode: v2.7.0")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_report = rd.safe_audit_agents(Path(tmp) / ".agents")
+            self.assertFalse(missing_report["available"])
+            self.assertEqual(missing_report["total_tokens_est"], 0)
+
+        errs = rd.validate_bundle('<div id="a"></div><div id="a"></div>', '', "document.getElementById('missing')")
+        self.assertTrue(any("Duplicate DOM IDs" in e for e in errs))
+        self.assertTrue(any("Missing DOM IDs" in e for e in errs))
+        cdn_errs = rd.validate_bundle('<script src="https://cdn.example.com/x.js"></script>', '', '')
+        self.assertTrue(any("External CDN" in e for e in cdn_errs))
+
 
 if __name__ == "__main__":
     unittest.main()

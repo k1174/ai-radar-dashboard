@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" id="meta-theme-light" media="(prefers-color-scheme: light)" content="#fcfcfa" />
+  <meta name="theme-color" id="meta-theme-dark" media="(prefers-color-scheme: dark)" content="#0f1115" />
+  <title>AI Radar</title>
+  <style>
+/*__INLINE_CSS__*/
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Calm Editorial Masthead -->
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="masthead-top">
+          <div class="brand-row">
+            <h1 id="app-title" class="brand-title">AI Radar</h1>
+            <span id="date-label" class="brand-date tabular"></span>
+          </div>
+          <div class="masthead-actions">
+            <button id="palette-trigger" type="button" class="cmd-trigger pressable" aria-label="Search or jump (Ctrl+K)">
+              <span id="palette-ico" class="ico-slot" aria-hidden="true"></span>
+              <span class="cmd-trigger-text">Search</span>
+              <kbd class="kbd-hint">Ctrl+K</kbd>
+            </button>
+            <button id="export-btn" type="button" class="btn-quiet pressable" aria-label="Open saved brief">
+              <span class="btn-label-sm">Saved</span>
+              <span id="saved-count-top" class="saved-badge tabular">0</span>
+            </button>
+            <button id="theme-btn" type="button" class="btn-icon-quiet pressable" aria-label="Toggle light and dark theme" title="Toggle theme">
+              <span id="theme-ico" class="ico-slot" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+
+        <nav class="tab-nav" role="tablist" aria-label="Primary views">
+          <button id="tab-today" data-tab="today" type="button" role="tab" aria-selected="true" aria-controls="view-today" class="tab-item pressable">Today</button>
+          <button id="tab-explore" data-tab="explore" type="button" role="tab" aria-selected="false" aria-controls="view-explore" class="tab-item pressable">Explore</button>
+          <button id="tab-benchmarks" data-tab="benchmarks" type="button" role="tab" aria-selected="false" aria-controls="view-benchmarks" class="tab-item pressable">Benchmarks</button>
+          <button id="tab-more" data-tab="more" type="button" role="tab" aria-selected="false" aria-controls="view-more" class="tab-item tab-item-muted pressable">Map &amp; System</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="main-wrap">
+      <!-- VIEW 1: TODAY (Calm 60-second single reading column) -->
+      <section id="view-today" role="tabpanel" aria-labelledby="tab-today" class="view-section reading-col">
+        <div id="today-root" class="view-stack"></div>
+      </section>
+
+      <!-- VIEW 2: EXPLORE (Unified Curated Radar + All Discovery) -->
+      <section id="view-explore" role="tabpanel" aria-labelledby="tab-explore" class="view-section reading-col hidden">
+        <div class="explore-bar">
+          <div class="search-inline">
+            <span id="explore-search-ico" class="ico-slot muted-ico" aria-hidden="true"></span>
+            <input id="explore-search" type="search" placeholder="Search skills, MCP, models, papers..." aria-label="Search explore items" />
+          </div>
+          <div class="segmented" role="group" aria-label="Explore scope">
+            <button id="scope-curated" type="button" data-scope="curated" class="seg-btn active pressable">Curated</button>
+            <button id="scope-all" type="button" data-scope="all" class="seg-btn pressable">All</button>
+          </div>
+          <button id="explore-filters-btn" type="button" class="btn pressable" aria-expanded="false" aria-controls="explore-filters-panel">
+            Filters <span id="filters-active-dot" class="active-dot hidden" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <!-- Progressive Disclosure Filters Panel (Hidden by Default) -->
+        <div id="explore-filters-panel" class="filters-drawer hidden">
+          <div class="filters-grid">
+            <label class="filter-field">
+              <span>Category</span>
+              <select id="exp-cat-select" class="select-ctrl"></select>
+            </label>
+            <label class="filter-field" id="exp-plat-wrap">
+              <span>Platform</span>
+              <select id="exp-plat-select" class="select-ctrl"></select>
+            </label>
+            <label class="filter-field" id="exp-chan-wrap">
+              <span>Source</span>
+              <select id="exp-chan-select" class="select-ctrl"></select>
+            </label>
+            <label class="filter-field" id="exp-ring-wrap">
+              <span>Ring</span>
+              <select id="exp-ring-select" class="select-ctrl">
+                <option value="all">All rings</option>
+                <option value="Adopt">Adopt</option>
+                <option value="Trial">Trial</option>
+                <option value="Assess">Assess</option>
+                <option value="Watch">Watch</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Freshness</span>
+              <select id="exp-fresh-select" class="select-ctrl">
+                <option value="all">Any time</option>
+                <option value="2">Last 48 hours</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Sort</span>
+              <select id="exp-sort-select" class="select-ctrl">
+                <option value="smart">Recommended</option>
+                <option value="date">Newest</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+            </label>
+          </div>
+          <div class="filters-foot">
+            <div class="filters-toggles">
+              <button id="exp-risk-btn" type="button" class="chip pressable">Alerts only</button>
+              <button id="exp-saved-btn" type="button" class="chip pressable">Saved only</button>
+              <button id="exp-radar-map-btn" type="button" class="chip pressable hidden">Show quadrant map</button>
+            </div>
+            <button id="exp-reset-btn" type="button" class="link-btn pressable">Reset filters</button>
+          </div>
+        </div>
+
+        <div id="radar-map-wrap" class="radar-map-collapse hidden">
+          <div id="radar-svg-host" class="radar-svg-host"></div>
+          <div id="radar-legend" class="radar-legend"></div>
+        </div>
+
+        <div class="results-line">
+          <span id="explore-status" class="status-text tabular" aria-live="polite"></span>
+          <button id="explore-clear-quick" type="button" class="link-btn pressable hidden">Clear filters</button>
+        </div>
+
+        <div id="explore-list-host" class="feed-list"></div>
+
+        <div id="explore-more-wrap" class="more-wrap hidden">
+          <button id="explore-more-btn" type="button" class="btn pressable">Show more</button>
+        </div>
+      </section>
+
+      <!-- VIEW 3: BENCHMARKS -->
+      <section id="view-benchmarks" role="tabpanel" aria-labelledby="tab-benchmarks" class="view-section hidden">
+        <div id="bench-root" class="view-stack"></div>
+      </section>
+
+      <!-- VIEW 4: MAP & SYSTEM (Secondary Tools: Ecosystem Graph + Workspace Health) -->
+      <section id="view-more" role="tabpanel" aria-labelledby="tab-more" class="view-section hidden">
+        <div class="more-switch-bar">
+          <div class="segmented" role="group" aria-label="System tool view">
+            <button id="more-graph-btn" type="button" data-more="graph" class="seg-btn active pressable">Ecosystem Map</button>
+            <button id="more-ws-btn" type="button" data-more="workspace" class="seg-btn pressable">Workspace &amp; CLI</button>
+          </div>
+        </div>
+        <div id="graph-root" class="graph-layout"></div>
+        <div id="ws-root" class="view-stack hidden"></div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span id="footer-meta" class="tabular"></span>
+      <span class="footer-hints"><kbd>Ctrl+K</kbd> Search · <kbd>1–4</kbd> Views · <kbd>j/k</kbd> Next/Prev</span>
+    </footer>
+  </div>
+
+  <!-- Floating Compare Tray (only visible when user explicitly compares from Drawer) -->
+  <div id="compare-tray" class="compare-tray hidden" role="status" aria-live="polite">
+    <span id="compare-tray-label" class="tabular">0 selected</span>
+    <div class="compare-tray-actions">
+      <button id="compare-open-btn" type="button" class="btn btn-primary pressable">Compare</button>
+      <button id="compare-clear-btn" type="button" class="btn pressable">Clear</button>
+    </div>
+  </div>
+
+  <!-- Shared Detail Drawer -->
+  <div id="detail-overlay" class="overlay overlay-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div id="detail-panel" class="drawer-panel">
+      <div class="overlay-head">
+        <div class="min-w-0">
+          <div id="detail-kicker" class="detail-kicker"></div>
+          <h3 id="detail-title" class="overlay-title"></h3>
+        </div>
+        <div class="overlay-head-actions">
+          <button id="detail-prev" type="button" class="btn-icon-quiet pressable" aria-label="Previous item" title="Previous (k)"></button>
+          <button id="detail-next" type="button" class="btn-icon-quiet pressable" aria-label="Next item" title="Next (j)"></button>
+          <button id="detail-close" type="button" class="btn-icon-quiet pressable" aria-label="Close details" title="Close (Esc)"></button>
+        </div>
+      </div>
+      <div id="detail-body" class="drawer-body"></div>
+      <div class="drawer-foot">
+        <div class="status-group" role="group" aria-label="Triage status">
+          <button type="button" data-status="saved" class="status-btn pressable">Save</button>
+          <button type="button" data-status="trial" class="status-btn pressable">Trial</button>
+          <button type="button" data-status="adopt" class="status-btn pressable">Adopt</button>
+          <button type="button" data-status="skip" class="status-btn pressable">Skip</button>
+        </div>
+        <div class="drawer-foot-actions">
+          <button id="detail-compare-btn" type="button" class="btn pressable">Compare</button>
+          <a id="detail-open-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary pressable">Open source</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compare Modal -->
+  <div id="compare-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="compare-title">
+    <div class="modal-panel modal-wide">
+      <div class="overlay-head">
+        <h3 id="compare-title" class="overlay-title">Side-by-Side Comparison</h3>
+        <button id="compare-close" type="button" class="btn-icon-quiet pressable" aria-label="Close comparison"></button>
+      </div>
+      <div id="compare-body" class="compare-body"></div>
+    </div>
+  </div>
+
+  <!-- Saved Brief Export Modal -->
+  <div id="export-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="export-title">
+    <div class="modal-panel">
+      <div class="overlay-head">
+        <h3 id="export-title" class="overlay-title">Saved Reading List &amp; Brief</h3>
+        <button id="export-close" type="button" class="btn-icon-quiet pressable" aria-label="Close brief export"></button>
+      </div>
+      <p class="muted-text text-xs m-0">Generated from items marked Save, Trial, or Adopt, plus active security advisories.</p>
+      <textarea id="export-text" class="export-box" readonly aria-label="Markdown upgrade brief"></textarea>
+      <div class="modal-foot">
+        <button id="export-dl-btn" type="button" class="btn pressable">Download .md</button>
+        <button id="export-copy-btn" type="button" class="btn btn-primary pressable">Copy Markdown</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Palette (Ctrl+K — Zero Animation) -->
+  <div id="palette-overlay" class="overlay overlay-palette hidden" role="dialog" aria-modal="true" aria-labelledby="palette-label">
+    <div class="palette-panel">
+      <span id="palette-label" class="sr-only">Command palette</span>
+      <div class="palette-input-row">
+        <span id="palette-search-ico" class="ico-slot muted-ico" aria-hidden="true"></span>
+        <input id="palette-input" type="text" placeholder="Search items, switch views, or run actions..." autocomplete="off" spellcheck="false" aria-label="Command palette search" />
+        <kbd class="kbd-hint">Esc</kbd>
+      </div>
+      <div id="palette-list" class="palette-list" role="listbox" aria-label="Command palette results"></div>
+      <div class="palette-foot">
+        <span><kbd>Up/Down</kbd> Move · <kbd>Enter</kbd> Open</span>
+        <span id="palette-count" class="tabular"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script id="radar-payload" type="application/json">__PAYLOAD_JSON__</script>
+  <script>
+/*__INLINE_JS__*/
+  </script>
+</body>
+</html>
